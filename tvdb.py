@@ -26,23 +26,43 @@ def login(key):
 def search(auth, query):
     """[(label, id, name)]"""
     found = _call("GET", "/search", headers=auth, params={"query": query, "type": "series"}) or []
+    found.sort(key=lambda s: s.get("primary_language") != "jpn")  # anime before live-action namesakes
     out = []
-    for s in found[:8]:
+    for s in found[:10]:
         name = (s.get("translations") or {}).get("eng") or s["name"]
-        out.append((f"{name} ({s.get('year', '?')})", s["tvdb_id"], name))
+        year = f" ({s['year']})" if s.get("year") and f"({s['year']})" not in name else ""
+        out.append((name + year, s["tvdb_id"], name))
     return out
 
 
-def episodes(auth, series_id, season):
-    """{episode number: title} for one aired-order season."""
-    titles = {}
+def episodes(auth, series_id):
+    """{(season, number): (absolute number or None, title)}, specials excluded."""
+    out = {}
     for lang in ("", "/eng"):  # English replaces the original title where it exists
-        data = _call("GET", f"/series/{series_id}/episodes/default{lang}", headers=auth,
-                     params={"season": season, "page": 0})
-        for e in data.get("episodes") or []:
-            if e.get("seasonNumber") == season and (e.get("name") or e["number"] not in titles):
-                titles[e["number"]] = e.get("name") or ""
-    return titles
+        for page in range(20):  # 500 episodes a page
+            data = _call("GET", f"/series/{series_id}/episodes/default{lang}", headers=auth, params={"page": page})
+            found = data.get("episodes") or []
+            for e in found:
+                key = (e.get("seasonNumber"), e.get("number"))
+                if key[0] and (e.get("name") or key not in out):
+                    absolute = e.get("absoluteNumber") or out.get(key, (None,))[0]
+                    out[key] = (absolute, e.get("name") or "")
+            if len(found) < 500:
+                break
+    return out
+
+
+def match_numbers(listed, wanted, season, found):
+    """{site number: (season, episode, title)}.
+
+    Numbers running past the season (One Piece 1100) are absolute numbers.
+    """
+    in_season = {n: (s, n, t) for (s, n), (_, t) in found.items() if s == season}
+    if max(listed) > max(in_season, default=0):
+        table = {a: (s, n, t) for (s, n), (a, t) in found.items() if a}
+    else:
+        table = in_season
+    return {n: table[n] for n in wanted if n in table}
 
 
 def season_number(title):

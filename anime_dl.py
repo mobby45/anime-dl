@@ -455,19 +455,21 @@ def tvdb_names(season, numbers, key):
         if not answer.isdigit():
             return None
         number = int(answer)
-        titles = tvdb.episodes(auth, series_id, number)
+        matched = tvdb.match_numbers(season.numbers, numbers, number, tvdb.episodes(auth, series_id))
     except tvdb.TvdbError as e:
         warn(str(e))
         return None
     names = {}
-    for n in numbers:
-        if n in titles:
-            code = f" - S{number:02d}E{n:02d}"
-            names[n] = safe_name(series, code + f" - {safe_name(titles[n])}" if titles[n] else code)
+    for n, (s, e, title) in matched.items():
+        code = f" - S{s:02d}E{e:02d}"
+        names[n] = (s, safe_name(series, code + f" - {safe_name(title)}" if title else code))
+    if any(s != number or e != n for n, (s, e, _) in matched.items()):
+        info("Episode numbers run across seasons: converted with TVDB absolute numbering.")
     missing = [str(n) for n in numbers if n not in names]
     if missing:
-        warn(f"TVDB has no episode {', '.join(missing)} in season {number}: site names used for these.")
-    return safe_name(label.removesuffix(" (?)"), f" {{tvdb-{series_id}}}"), number, names  # Plex's id hint
+        warn(f"TVDB has no episode {', '.join(missing)}: site names used for these.")
+    # Plex reads the {tvdb-ID} hint in the folder name
+    return safe_name(label.removesuffix(" (?)"), f" {{tvdb-{series_id}}}"), number, names
 
 
 def session(args, config, sites):
@@ -529,12 +531,16 @@ def session(args, config, sites):
         official = tvdb_names(season, numbers, config["tvdb_api_key"])
     if official:
         series, season_no, names = official
-        parents = [folder / series / f"Season {season_no:02d}", folder / series]
+        folder = folder / series
+        targets = {n: folder / f"Season {names.get(n, (season_no,))[0]:02d}" for n in numbers}
     else:
-        names, parents = {}, [folder / safe_name(season.title)]  # one folder per anime
-    new = [p for p in parents if not p.exists()]  # deepest first
-    folder = parents[0]
-    folder.mkdir(parents=True, exist_ok=True)
+        names = {}
+        folder = folder / safe_name(season.title)  # one folder per anime
+        targets = dict.fromkeys(numbers, folder)
+    needed = list(dict.fromkeys([*targets.values(), folder]))  # deepest first
+    new = [p for p in needed if not p.exists()]
+    for p in needed:
+        p.mkdir(parents=True, exist_ok=True)
     try:
         step("Downloading")
         columns = (SpinnerColumn(), TextColumn("{task.description}", markup=False), BarColumn(bar_width=None), TextColumn("{task.percentage:>3.0f}%"),
@@ -544,7 +550,8 @@ def session(args, config, sites):
             progress.add_task = lambda *a, **kw: add(*a, speed_text="", **kw)
             pool = ThreadPoolExecutor(max(1, min(jobs or 1, 8)))
             try:
-                futures = [pool.submit(download_episode, season, n, folder, preferred, fast, mp4, progress, quality, names.get(n)) for n in numbers]
+                futures = [pool.submit(download_episode, season, n, targets[n], preferred, fast, mp4, progress, quality,
+                                       names[n][1] if n in names else None) for n in numbers]
                 while not all(f.done() for f in futures):
                     time.sleep(0.3)  # a plain wait cannot be interrupted on Windows
                 good = sum(f.result() for f in futures)

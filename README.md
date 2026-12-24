@@ -46,7 +46,7 @@ If a source fails, the next one of the same language is tried. Existing episodes
 
 - `-q 720` (or 1080, 480) limits the video height for smaller files. In guided mode the app asks, then offers another anime.
 - Each anime gets its own folder inside the one you choose. If nothing gets downloaded (Ctrl+C, failures), that new folder is removed.
-- TVDB names (guided mode): put `tvdb_api_key` in `~/.anime_dl.json` to save as `Series (Year) {tvdb-ID}/Season 01/Series - S01E01 - Title`, the layout Plex and Jellyfin expect.
+- TVDB names (guided mode): put `tvdb_api_key` in `~/.anime_dl.json` to save as `Series (Year) {tvdb-ID}/Season 01/Series - S01E01 - Title`, the layout Plex and Jellyfin expect. Continuous numbering (One Piece 1100) is converted to the right season.
 - You can also paste a video player address (the iframe link) copied from your browser.
 - Sibnet sources are ignored: the host no longer works.
 - Filemoon (and clones) demands captcha/proof-of-work, so it is tried last and refused with a message asking for another source.

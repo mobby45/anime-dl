@@ -94,9 +94,12 @@ import tvdb
 assert tvdb.season_number("X Saison 2 (VF)") == 2 and tvdb.season_number("X") == 1
 tvdb.login = lambda key: {}
 tvdb.search = lambda auth, q: [("Show (2023)", "1", "Show: A")]
-tvdb.episodes = lambda auth, i, s: {1: "What?"}
+tvdb.episodes = lambda auth, i: {(1, 1): (1, "What?")}
 answers = iter(["2", "1"])
 anime_dl.Prompt.ask = lambda *a, **kw: next(answers)
 fake = anime_dl.Season("Show Saison 1", [1, 2], lambda n: [])
-assert anime_dl.tvdb_names(fake, [1, 2], "k") == ("Show (2023) {tvdb-1}", 1, {1: "Show A - S01E01 - What"})
+assert anime_dl.tvdb_names(fake, [1, 2], "k") == ("Show (2023) {tvdb-1}", 1, {1: (1, "Show A - S01E01 - What")})
+eps = {(1, 1): (1, "a"), (2, 1): (2, "b"), (2, 2): (3, "c")}
+assert tvdb.match_numbers([1, 2, 3], [3], 1, eps) == {3: (2, 2, "c")}  # continuous numbering
+assert tvdb.match_numbers([1, 2], [2], 2, eps) == {2: (2, 2, "c")}  # per-season numbering
 print("All checks passed.")
