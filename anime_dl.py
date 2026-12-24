@@ -211,16 +211,24 @@ def fetch_one(url, referer, work, fast, hook, quality=None):
 
 def save_subtitles(season, number, stem):
     """Video players load 'name.lang.ass' sitting next to the video by themselves."""
-    seen = {}
+    seen, saved = {}, []
+    tag = f"E{str(number).zfill(2)}"
     for lang, url in season.subtitles(number):
+        base = lang
         seen[lang] = seen.get(lang, 0) + 1
         if seen[lang] > 1:  # e.g. dialogue and signs-only tracks share a language
             lang = f"{lang}.{seen[lang]}"
         ext = url.split("?")[0].rsplit(".", 1)[-1]
         try:
             Path(f"{stem}.{safe_name(lang)}.{safe_name(ext)}").write_bytes(get(url, headers={"Referer": season.referer}).content)
+            saved.append(base.split("-")[0])
         except (SiteError, OSError) as e:
             warn(f"Subtitles {lang} not saved: {e}")
+    if not saved:
+        warn(f"{tag} subtitles: none")
+    else:
+        found = ", ".join(dict.fromkeys(saved))
+        (info if "fr" in saved else warn)(f"{tag} subtitles: {found}" + ("" if "fr" in saved else " (no French)"))
 
 
 def download_episode(season, number, folder, preferred, fast, mp4, progress, quality=None, name=None):

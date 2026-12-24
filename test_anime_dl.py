@@ -102,4 +102,12 @@ assert anime_dl.tvdb_names(fake, [1, 2], "k") == ("Show (2023) {tvdb-1}", 1, {1:
 eps = {(1, 1): (1, "a"), (2, 1): (2, "b"), (2, 2): (3, "c")}
 assert tvdb.match_numbers([1, 2, 3], [3], 1, eps) == {3: (2, 2, "c")}  # continuous numbering
 assert tvdb.match_numbers([1, 2], [2], 2, eps) == {2: (2, 2, "c")}  # per-season numbering
+said = []
+anime_dl.info = anime_dl.warn = said.append
+anime_dl.get = lambda url, **kw: type("R", (), {"content": b"x"})
+with tempfile.TemporaryDirectory() as tmp:
+    for langs in (["en", "fr", "fr"], ["en"], []):
+        subs = anime_dl.Season("t", [1], None, subtitles=lambda n, langs=langs: [(l, "u.ass") for l in langs])
+        anime_dl.save_subtitles(subs, 1, pathlib.Path(tmp, "x"))
+assert said == ["E01 subtitles: en, fr", "E01 subtitles: en (no French)", "E01 subtitles: none"], said
 print("All checks passed.")
