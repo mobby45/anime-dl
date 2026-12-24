@@ -629,8 +629,9 @@ def session(args, config, sites):
     except OSError as e:
         error(f"Cannot use this folder: {e}")
         return 1
-    config["folder"] = str(folder)
-    save_config(config)
+    if not args.output:  # -o is for this run only
+        config["folder"] = str(folder)
+        save_config(config)
 
     jobs, fast, mp4, quality = args.jobs, args.fast, args.mp4, args.quality
     if args.episodes:  # no questions: the settings fill what the command line left out

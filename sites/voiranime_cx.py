@@ -3,7 +3,7 @@ import re
 from html import unescape
 from urllib.parse import quote, urlparse
 
-from . import Season, SiteError, get
+from . import NotFound, Season, SiteError, get
 
 NAME = "VoirAnime.cx"
 UNTAGGED = "VOSTFR"  # its VF pages say so in the title
@@ -19,7 +19,7 @@ def search(query):
     for page in range(1, 6):  # 10 results a page, the main series is often not on the first
         try:
             html = get(f"{BASE}/page/{page}/?s={quote(query)}&post_type=wp-manga").text
-        except SiteError:
+        except NotFound:  # other errors must not shorten the list in silence
             if page == 1:
                 raise
             break

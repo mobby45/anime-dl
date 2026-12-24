@@ -6,7 +6,7 @@ from urllib.parse import urljoin, urlparse
 
 import requests
 
-from . import UA, Season, SiteError, get
+from . import UA, NotFound, Season, SiteError, get
 
 NAME = "Anime-Sama"
 # The site moves often: override with the ANIME_SAMA_DOMAIN environment variable.
@@ -70,7 +70,7 @@ def choices(url):
         u = f"{base}{path}/{lang}/"
         try:
             return (f"{name} [{lang.upper()}]", u) if "var eps" in get(u).text else None
-        except SiteError:
+        except NotFound:  # a network error must not hide a season or language
             return None
 
     wanted = [(n, p, lang) for n, p in seasons for lang in ("vostfr", "vf")]

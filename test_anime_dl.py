@@ -184,4 +184,25 @@ def anizone_count(error):
 
 assert anizone_count(NotFound) == 99 and anizone_count(SiteError) == "error"
 
+# Anime-Sama: a network error must not hide a language
+from sites import anime_sama
+
+
+def seasons(error):
+    def fake(url, *a, **kw):
+        if "/vf/" in url:
+            raise error("x")
+        return type("R", (), {"text": 'var eps1 panneauAnime("Saison 1", "saison1/vostfr");'})
+
+    real, anime_sama.get = anime_sama.get, fake
+    try:
+        return len(anime_sama.choices("https://anime-sama.tv/catalogue/x/"))
+    except SiteError:
+        return "error"
+    finally:
+        anime_sama.get = real
+
+
+assert seasons(NotFound) == 1 and seasons(SiteError) == "error"
+
 print("All checks passed.")
