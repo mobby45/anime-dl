@@ -1,0 +1,70 @@
+import json
+import re
+from html import unescape
+from urllib.parse import quote, urlparse
+
+from . import Season, SiteError, get
+
+NAME = "VoirAnime.cx"
+UNTAGGED = "VOSTFR"  # its VF pages say so in the title
+BASE = "https://voiranime.cx"
+
+
+def match(url):
+    return urlparse(url).netloc.removeprefix("www.") == "voiranime.cx"
+
+
+def search(query):
+    found = []
+    for page in range(1, 6):  # 10 results a page, the main series is often not on the first
+        try:
+            html = get(f"{BASE}/page/{page}/?s={quote(query)}&post_type=wp-manga").text
+        except SiteError:
+            if page == 1:
+                raise
+            break
+        found += re.findall(rf'<h3[^>]*>\s*<a href="({BASE}/anime/[\w-]+/)">([^<]*)</a>', html)
+        if f"/page/{page + 1}/" not in html:
+            break
+    return [(unescape(title).strip(), url) for url, title in found]
+
+
+def parse_episodes(html, slug):
+    """{number: url}. The anime slug is stripped first: its own digits are a season, not an episode."""
+    prefix = slug.removesuffix("-vf")
+    out, others = {}, []
+    for url, tail in re.findall(rf'href="({BASE}/anime/{slug}/([\w-]+)/)"', html):
+        m = re.search(r"^(\d+)(?:-(\d))?(?:-final)?-(?:vostfr|vf)$", tail.removeprefix(prefix + "-"))
+        if not m:
+            if tail != "feed":
+                others.append(url)
+            continue
+        number = float(f"{m[1]}.{m[2]}") if m[2] else int(m[1])
+        if out.setdefault(number, url) != url:
+            raise SiteError(f"Two pages claim episode {number} of {slug}: refusing to guess.")
+    if not out and len(set(others)) == 1:  # a film: one page, no number
+        out[1] = others[0]
+    return out
+
+
+def parse_players(html):
+    m = re.search(r"thisChapterSources\s*=\s*(\{.*?\})\s*;", html, re.S)
+    frames = json.loads(m[1]).values() if m else []
+    return [s[1] for f in frames if (s := re.search(r'src="(https?://[^"]+)"', f))]
+
+
+def choices(url):
+    return []  # one page per season and language
+
+
+def load(url):
+    m = re.search(r"/anime/([\w-]+)(?:/([\w-]+))?", urlparse(url).path)
+    if not m:
+        raise SiteError(f"Not a VoirAnime.cx anime URL: {url}")
+    slug = m[1]
+    episodes = parse_episodes(get(f"{BASE}/anime/{slug}/").text, slug)
+    wanted = [n for n, u in episodes.items() if m[2] and u.rstrip("/").endswith("/" + m[2])]
+    lang = "VF" if slug.endswith("-vf") else "VOSTFR"
+    title = f"{slug.removesuffix('-vf').replace('-', ' ').title()} {lang}"
+    return Season(title, sorted(episodes), lambda n: parse_players(get(episodes[n]).text),
+                  wanted, referer=BASE + "/")
