@@ -111,7 +111,7 @@ answers = iter(["2", "1"])
 anime_dl.Prompt.ask = lambda *a, **kw: next(answers)
 try:
     fake = anime_dl.Season("Show Saison 1", [1, 2], lambda n: [])
-    assert anime_dl.tvdb_names(fake, [1, 2], "k") == ("Show (2023) {tvdb-1}", 1, {1: (1, "Show A - S01E01 - What")})
+    assert anime_dl.tvdb_names(fake, [1, 2], "k")[:3] == ("Show (2023) {tvdb-1}", 1, {1: (1, "Show A - S01E01 - What")})
 finally:
     tvdb.login, tvdb.search, tvdb.episodes, anime_dl.Prompt.ask = orig_tvdb
 
@@ -211,5 +211,16 @@ from sites import franime
 real, franime._catalogue = franime._catalogue, lambda: [{"id": 1, "title": "Frieren"}]
 assert franime.search("!!") == [] and len(franime.search("frie")) == 1
 franime._catalogue = real
+
+# TVDB: a remembered choice gives the same names without asking
+import anime_dl
+from sites import Season
+
+real = anime_dl.tvdb.login, anime_dl.tvdb.episodes
+anime_dl.tvdb.login = lambda key: {}
+anime_dl.tvdb.episodes = lambda auth, sid: {(1, 1): (1, "Start")}
+got = anime_dl.tvdb_names(Season("X", [1], None), [1], "k", ["X (2020)", "7", "X", 1])
+assert got[0] == "X (2020) {tvdb-7}" and got[2][1] == (1, "X - S01E01 - Start")
+anime_dl.tvdb.login, anime_dl.tvdb.episodes = real
 
 print("All checks passed.")

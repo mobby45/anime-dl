@@ -535,17 +535,20 @@ def remove_if_empty(folder):
         pass
 
 
-def tvdb_names(season, numbers, key):
-    """(series folder, season number, {episode: file name}), or None to keep the site's names."""
-    try:
-        auth = tvdb.login(key)
+def tvdb_names(season, numbers, key, known=None):
+    """(series folder, season number, {episode: file name}, choice).
+
+    False: the user keeps the site's names. None: TVDB gave nothing.
+    known: the choice of an earlier run, used without asking.
+    """
+    def ask(auth):
         found = tvdb.search(auth, re.sub(r"\s+[2-9]$", "", base_title(season.title)))
         if not found:
             warn("TVDB found no series: keeping the site's names.")
             return None
         i = pick("TVDB series", ["keep the site's names"] + [label for label, _, _ in found])
         if not i:
-            return None
+            return False
         label, series_id, series = found[i - 1]
         eps = tvdb.episodes(auth, series_id)
         sizes = {}
@@ -558,10 +561,23 @@ def tvdb_names(season, numbers, key):
             answer = Prompt.ask("TVDB season (0 keeps the site's names)", default=str(number) if number else None)
             answer = (answer or "").strip()
             if answer == "0":
-                return None
-        number = int(answer)
+                return False
+        return [label, series_id, series, int(answer)], eps
+
+    try:
+        auth = tvdb.login(key)
+        if known:
+            choice, eps = known, tvdb.episodes(auth, known[1])
+        else:
+            asked = ask(auth)
+            if not asked:
+                return asked
+            choice, eps = asked
+        label, series_id, series, number = choice
         matched = tvdb.match_numbers(season.numbers, numbers, number, eps)
     except tvdb.TvdbError as e:
+        if known:
+            raise SiteError(f"{e} Nothing downloaded, to avoid saving episodes twice under other names.")
         warn(str(e))
         return None
     names = {}
@@ -575,7 +591,7 @@ def tvdb_names(season, numbers, key):
     if missing:
         warn(f"TVDB has no episode {', '.join(missing)}: site names used for these.")
     # Plex reads the {tvdb-ID} hint in the folder name
-    return safe_name(label.removesuffix(" (?)")[:70], f" {{tvdb-{series_id}}}"), number, names
+    return safe_name(label.removesuffix(" (?)")[:70], f" {{tvdb-{series_id}}}"), number, names, choice
 
 
 def session(args, config, sites):
@@ -650,10 +666,20 @@ def session(args, config, sites):
         mp4 = mp4 or Confirm.ask("Convert to mp4?", default=setting(config, "mp4"))
 
     official = None
-    if not args.episodes and config.get("tvdb_api_key") and Confirm.ask("Use TVDB names?", default=setting(config, "tvdb")):
-        official = tvdb_names(season, numbers, config["tvdb_api_key"])
+    key = config.get("tvdb_api_key")
+    seen, remembered = f"{site.NAME}|{season.title}", config.get("tvdb_series", {})
+    if key and not args.episodes:
+        official = Confirm.ask("Use TVDB names?", default=setting(config, "tvdb")) and tvdb_names(season, numbers, key)
+        if official:
+            remembered[seen] = official[3]
+        elif official is False:  # a deliberate no; a TVDB failure keeps the earlier choice
+            remembered.pop(seen, None)
+        config["tvdb_series"] = remembered
+        save_config(config)
+    elif key and setting(config, "tvdb") and seen in remembered:
+        official = tvdb_names(season, numbers, key, remembered[seen])
     if official:
-        series, season_no, names = official
+        series, season_no, names, _ = official
         folder = folder / series
         targets = {n: folder / f"Season {names.get(n, (season_no,))[0]:02d}" for n in numbers}
     else:
