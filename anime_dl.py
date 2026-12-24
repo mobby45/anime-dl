@@ -451,7 +451,7 @@ def tvdb_names(season, numbers, key):
     """(series folder, season number, {episode: file name}), or None to keep the site's names."""
     try:
         auth = tvdb.login(key)
-        found = tvdb.search(auth, base_title(season.title))
+        found = tvdb.search(auth, re.sub(r"\s+[2-9]$", "", base_title(season.title)))
         if not found:
             warn("TVDB found no series: keeping the site's names.")
             return None
@@ -459,25 +459,35 @@ def tvdb_names(season, numbers, key):
         if not i:
             return None
         label, series_id, series = found[i - 1]
-        answer = Prompt.ask("TVDB season", default=str(tvdb.season_number(season.title)))
-        if not answer.isdigit():
-            return None
+        eps = tvdb.episodes(auth, series_id)
+        sizes = {}
+        for s, _ in eps:
+            sizes[s] = sizes.get(s, 0) + 1
+        info("TVDB seasons: " + ", ".join(f"{s} ({sizes[s]} ep.)" for s in sorted(sizes)))
+        number = tvdb.season_number(season.title)
+        answer = ""
+        while not answer.isdigit() or int(answer) not in sizes:
+            answer = Prompt.ask("TVDB season (0 keeps the site's names)", default=str(number) if number else None)
+            answer = (answer or "").strip()
+            if answer == "0":
+                return None
         number = int(answer)
-        matched = tvdb.match_numbers(season.numbers, numbers, number, tvdb.episodes(auth, series_id))
+        matched = tvdb.match_numbers(season.numbers, numbers, number, eps)
     except tvdb.TvdbError as e:
         warn(str(e))
         return None
     names = {}
     for n, (s, e, title) in matched.items():
         code = f" - S{s:02d}E{e:02d}"
-        names[n] = (s, safe_name(series, code + f" - {safe_name(title)}" if title else code))
+        # short parts: Windows paths stop at 260 characters and the series name appears twice
+        names[n] = (s, safe_name(series[:50], code + f" - {safe_name(title[:50])}" if title else code))
     if any(s != number or e != n for n, (s, e, _) in matched.items()):
         info("Episode numbers run across seasons: converted with TVDB absolute numbering.")
     missing = [str(n) for n in numbers if n not in names]
     if missing:
         warn(f"TVDB has no episode {', '.join(missing)}: site names used for these.")
     # Plex reads the {tvdb-ID} hint in the folder name
-    return safe_name(label.removesuffix(" (?)"), f" {{tvdb-{series_id}}}"), number, names
+    return safe_name(label.removesuffix(" (?)")[:70], f" {{tvdb-{series_id}}}"), number, names
 
 
 def session(args, config, sites):

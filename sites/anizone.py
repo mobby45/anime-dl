@@ -50,6 +50,13 @@ def load(url):
     count = re.search(r"(\d+)\s*Episodes", html)
     if not count:
         raise SiteError("AniZone: episode count not found, the site may have changed.")
+    last = int(count[1])
+    for _ in range(20):  # the count includes entries that have no page (One Piece: 1184 for 1180)
+        try:
+            get(f"{BASE}/anime/{slug}/{last}")
+            break
+        except SiteError:
+            last -= 1
     title = re.search(r"<title>(.*?)(?: — AniZone)?</title>", html, re.S)
     cache = {}
 
@@ -62,6 +69,6 @@ def load(url):
         return [(s["language"], s["file"]) for s in player(n).get("subtitles", [])
                 if s["language"].split("-")[0] in ("fr", "en")]
 
-    return Season(unescape(title[1]).strip() if title else slug, list(range(1, int(count[1]) + 1)),
+    return Season(unescape(title[1]).strip() if title else slug, list(range(1, last + 1)),
                   lambda n: [player(n)["src"]], [int(m[2])] if m[2] else [], referer=BASE + "/",
                   subtitles=subtitles)

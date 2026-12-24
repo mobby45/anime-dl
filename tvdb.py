@@ -58,7 +58,9 @@ def match_numbers(listed, wanted, season, found):
     Numbers running past the season (One Piece 1100) are absolute numbers.
     """
     in_season = {n: (s, n, t) for (s, n), (_, t) in found.items() if s == season}
-    if max(listed) > max(in_season, default=0):
+    last = max(in_season, default=0)
+    # From season 2 on, a few extra entries (specials) must not switch to absolute numbering.
+    if (min(listed) if season > 1 and last else max(listed)) > last:
         table = {a: (s, n, t) for (s, n), (a, t) in found.items() if a}
     else:
         table = in_season
@@ -66,5 +68,10 @@ def match_numbers(listed, wanted, season, found):
 
 
 def season_number(title):
+    """The season the title names, or None: a silent default would mislabel sequels."""
     m = re.search(r"(?:saison|season)\s*(\d+)", title, re.I)
-    return int(m[1]) if m else 1
+    if m:
+        return int(m[1])
+    bare = re.sub(r"\(.*?\)|\b(vostfr|vf|french)\b", "", title, flags=re.I).strip()
+    m = re.search(r"\s([2-9])$", bare)
+    return int(m[1]) if m else None
