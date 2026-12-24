@@ -14,8 +14,6 @@ from typing import Callable
 
 import requests
 
-import challenge
-
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/128.0 Safari/537.36")
 
@@ -34,16 +32,25 @@ class Season:
     subtitles: Callable = None    # number -> [(language, url)], saved next to the video
 
 
+def est_challenge(r):
+    """A bot check, not an ordinary error: the status alone does not say which."""
+    if r.status_code not in (403, 503):
+        return False
+    if r.headers.get("cf-mitigated") == "challenge":
+        return True
+    head = r.text[:2000]
+    return any(m in head for m in ("Just a moment", "cf-chl", "__cf_chl", "Checking your browser", "Attention Required"))
+
+
 def get(url, session=None, **kw):
     kw.setdefault("timeout", 30)
     kw["headers"] = {"User-Agent": UA, **kw.get("headers", {})}
-    kw["headers"] = challenge.headers_pour(url, kw["headers"])
     try:
         r = (session or requests).get(url, **kw)
     except requests.RequestException as e:
         raise SiteError(f"Network error on {url}: {type(e).__name__}. Check your connection.")
-    if challenge.est_challenge(r):
-        r = challenge.recover(url, r, kw["headers"].get("Referer", ""))
+    if est_challenge(r):
+        raise SiteError(f"{url} blocks programs (Cloudflare check). Try another site.")
     if r.status_code == 404:
         raise SiteError(f"Page not found (404): {url}. Check the URL.")
     if not r.ok:

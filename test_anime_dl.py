@@ -6,9 +6,8 @@ import tempfile
 
 import anime_dl
 import players
-import challenge
 import tvdb
-from sites import SiteError, get as site_get, load_sites
+from sites import est_challenge, load_sites
 from sites.anime_sama import episode_labels, parse_players, parse_seasons
 from sites.animevost import parse_episodes as vost_episodes
 from sites.anizone import js_json
@@ -80,17 +79,12 @@ try:
 finally:
     fa._pages = orig_pages
 
-orig_dispo = challenge.conteneur_disponible
-challenge.conteneur_disponible = lambda: False
 try:
-    try:
-        anime_dl.fetch_one("https://mfw09.org/e/1", "", None, False, None)
-    except RuntimeError as e:
-        assert "another source" in str(e)
-    else:
-        raise AssertionError("Filemoon was not refused")
-finally:
-    challenge.conteneur_disponible = orig_dispo
+    anime_dl.fetch_one("https://mfw09.org/e/1", "", None, False, None)
+except RuntimeError as e:
+    assert "another source" in str(e)
+else:
+    raise AssertionError("Filemoon was not refused")
 
 site, link = anime_dl.find_url("https://vidmoly.biz/embed-abc.html", [])
 assert site is anime_dl.PlayerLink and site.load(link).title == "vidmoly embed-abc"
@@ -153,36 +147,10 @@ class FakeResponse:
 
 page = lambda status, text, **h: FakeResponse(status, text, h)
 
-assert challenge.est_challenge(page(403, "<title>Just a moment...</title>"))
-assert challenge.est_challenge(page(503, "", **{"cf-mitigated": "challenge"}))
-assert not challenge.est_challenge(page(200, '{"title": "Just a moment"}'))
-assert not challenge.est_challenge(page(403, "Forbidden")) and not challenge.est_challenge(page(200, "<p>page</p>"))
-assert challenge._key("https://prx-de-w-3.vmptp.online/x") == "vmptp.online"
-
-
-class FakeSession:
-    def get(self, url, **kw):
-        return page(403, "<title>Just a moment...</title>")
-
-
-orig_challenge = (challenge.conteneur_disponible, challenge.resoudre)
-try:
-    challenge.conteneur_disponible = lambda: True
-    challenge.resoudre = lambda url, ref="": ("<html>ok</html>", "UA-TEST")
-    assert site_get("https://mfw09.org/e/1", FakeSession()).status_code == 200
-
-    challenge.conteneur_disponible = lambda: False
-    try:
-        site_get("https://mfw09.org/e/1", FakeSession())
-    except SiteError:
-        pass
-    else:
-        raise AssertionError("403 went through with FlareSolverr down")
-finally:
-    challenge.conteneur_disponible, challenge.resoudre = orig_challenge
-
-assert challenge._unwrap('<html><head></head><body><pre>{"a": "&lt;"}</pre></body></html>') == '{"a": "<"}'
-assert challenge._unwrap("<html>ok</html>") == "<html>ok</html>"
+assert est_challenge(page(403, "<title>Just a moment...</title>"))
+assert est_challenge(page(503, "", **{"cf-mitigated": "challenge"}))
+assert not est_challenge(page(200, '{"title": "Just a moment"}'))
+assert not est_challenge(page(403, "Forbidden")) and not est_challenge(page(200, "<p>page</p>"))
 
 from sites import animesultra
 servers = [{"serverType": "VF", "serverUrl": "a"}, {"serverType": "vostfr", "serverUrl": "b"}, {"serverType": "vf", "serverUrl": ""}]

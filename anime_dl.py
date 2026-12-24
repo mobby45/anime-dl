@@ -32,7 +32,6 @@ import anilist
 import players
 import tvdb
 from sites import Season, SiteError, get, load_sites
-import challenge
 
 CONFIG = Path.home() / ".anime_dl.json"
 console = Console()
@@ -40,7 +39,7 @@ STOP = threading.Event()  # set by Ctrl+C
 
 GUIDE = """[bold cyan]Welcome![/] Four steps:
 
-  1. Type an anime name, paste a URL (supported site or video player), or press Enter for new releases.
+  1. Pick in the menu: new releases, search (name or pasted URL), or settings.
   2. Pick the result, then the season and language.
   3. Pick episodes: [bold]3[/], [bold]1-5[/], [bold]1,4,7-9[/] or [bold]all[/].
   4. Pick a video source (or Enter for automatic) and a folder.
@@ -179,15 +178,12 @@ def video_format(quality):
 
 
 def fetch_one(url, referer, work, fast, hook, quality=None):
-    if players.host(url) in FILEMOON and not challenge.conteneur_disponible():
+    if players.host(url) in FILEMOON:
         raise RuntimeError("Filemoon blocks downloaders, try another source")
     stream, referer = players.resolve(url, referer)
-    # cf_clearance belongs to the player's domain, not to the CDN serving the stream
-    ua = challenge.ua_pour(url)
-    jar = challenge.cookiefile_pour(url, work)
     options = {
         "outtmpl": str(work / "video.%(ext)s"),
-        "http_headers": {"Referer": referer, **({"User-Agent": ua} if ua else {})},
+        "http_headers": {"Referer": referer},
         "progress_hooks": [hook],
         "logger": Quiet(), "quiet": True, "noprogress": True, "no_warnings": True,
         "format": video_format(quality),
@@ -200,8 +196,6 @@ def fetch_one(url, referer, work, fast, hook, quality=None):
     if fast and shutil.which("aria2c"):
         options["external_downloader"] = {"http": "aria2c"}
         options["external_downloader_args"] = {"aria2c": ["-x16", "-s16", "-k1M", "--quiet"]}
-    if jar:
-        options["cookiefile"] = str(jar)
     threads = 16 if fast else 4
     for attempt in (threads, 1):  # parallel fragments sometimes crash; retry one by one
         try:
@@ -211,7 +205,7 @@ def fetch_one(url, referer, work, fast, hook, quality=None):
         except Exception as e:
             if attempt == 1 or STOP.is_set() or "closed file" not in str(e):
                 raise
-    files = [f for f in work.iterdir() if f.suffix not in (".part", ".ytdl", ".txt")]
+    files = [f for f in work.iterdir() if f.suffix not in (".part", ".ytdl")]
     if not files or max(f.stat().st_size for f in files) < 100_000:
         raise RuntimeError("downloaded file is empty or too small")
     if len(files) > 1:
@@ -440,10 +434,54 @@ def search_all(query, sites):
             for title, url in sorted(rows, key=lambda r: closeness(query, r[0]))]
 
 
+SETTINGS = {"folder": "Save into", "quality": "Quality", "jobs": "Episodes at once", "fast": "Fast mode",
+            "mp4": "Convert to mp4", "tvdb": "TVDB names", "english": "English titles"}
+
+
+def setting(config, key):
+    defaults = {"folder": str(Path.home() / "Videos" / "Anime"), "quality": "best", "jobs": "2",
+                "fast": False, "mp4": True, "tvdb": True, "english": True}
+    return config.get(key, defaults[key])
+
+
+def settings_menu(config):
+    """Defaults offered by the questions, kept in the config file."""
+    keys = list(SETTINGS)
+    while True:
+        shown = [setting(config, k) for k in keys]
+        rows = [f"{SETTINGS[k]}: {('yes' if v else 'no') if isinstance(v, bool) else v}" for k, v in zip(keys, shown)]
+        i = pick("Settings", ["back"] + rows)
+        if not i:
+            return
+        key, value = keys[i - 1], shown[i - 1]
+        if isinstance(value, bool):
+            config[key] = not value
+        elif key == "folder":
+            config[key] = Prompt.ask(SETTINGS[key], default=value).strip() or value
+        else:
+            choices = ["best", "1080", "720", "480"] if key == "quality" else ["1", "2", "3", "4"]
+            config[key] = Prompt.ask(SETTINGS[key], choices=choices, default=value)
+        save_config(config)
+
+
+def main_menu(config):
+    """-> None for the new releases, else what to search or the pasted link."""
+    while True:
+        choice = pick("Menu", ["New releases", "Search, or paste a link", "Settings"])
+        if choice == 0:
+            return None
+        if choice == 2:
+            settings_menu(config)
+            continue
+        query = Prompt.ask("[bold]Anime name or URL[/]", default="", show_default=False).strip()
+        if query:
+            return query
+
+
 def pick_from(results, title="Which one"):
     """results: [(site, title, url)] -> the chosen (site, url)."""
     rows = []
-    english = anilist.english_titles([name for _, name, _ in results])
+    english = anilist.english_titles([name for _, name, _ in results]) if setting(load_config(), "english") else {}
     for site, name, _ in results:
         lang = language(site, name)
         rows.append((f"{name} ({english[name]})" if name in english else name, Text(lang, style=LANGUAGE_COLORS.get(lang, "")), site.NAME))
@@ -541,8 +579,7 @@ def tvdb_names(season, numbers, key):
 
 
 def session(args, config, sites):
-    query = (args.query or Prompt.ask("[bold]Anime name or URL[/] (Enter: new releases)", default="",
-                                      show_default=False)).strip()
+    query = args.query.strip() if args.query else main_menu(config)
     if query:
         site, url = find_url(query, sites)
     else:
@@ -563,6 +600,10 @@ def session(args, config, sites):
     step("Episodes")
     default = ",".join(map(str, season.preselect)) or "all"
     while True:
+        if args.latest:
+            numbers = [max(season.numbers)]
+            info(f"Latest episode: {numbers[0]}")
+            break
         try:
             numbers = parse_episodes(args.episodes or Prompt.ask("Episodes", default=default), season.numbers)
             break
@@ -581,7 +622,7 @@ def session(args, config, sites):
 
     if not args.output:
         step("Options")
-    folder = Path(args.output or Prompt.ask("Save into", default=config.get("folder", str(Path.home() / "Videos" / "Anime")))).expanduser()
+    folder = Path(args.output or Prompt.ask("Save into", default=setting(config, "folder"))).expanduser()
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -593,15 +634,15 @@ def session(args, config, sites):
     jobs, fast, mp4, quality = args.jobs, args.fast, args.mp4, args.quality
     if not args.episodes:  # guided mode asks for what was not given on the command line
         if quality is None:
-            answer = Prompt.ask("Quality", choices=["best", "1080", "720", "480"], default="best")
+            answer = Prompt.ask("Quality", choices=["best", "1080", "720", "480"], default=setting(config, "quality"))
             quality = None if answer == "best" else int(answer)
         if jobs is None and len(numbers) > 1:
-            jobs = int(Prompt.ask("Episodes at once", choices=["1", "2", "3", "4"], default="2"))
-        fast = fast or Confirm.ask("Fast mode (more connections)?", default=False)
-        mp4 = mp4 or Confirm.ask("Convert to mp4?", default=True)
+            jobs = int(Prompt.ask("Episodes at once", choices=["1", "2", "3", "4"], default=setting(config, "jobs")))
+        fast = fast or Confirm.ask("Fast mode (more connections)?", default=setting(config, "fast"))
+        mp4 = mp4 or Confirm.ask("Convert to mp4?", default=setting(config, "mp4"))
 
     official = None
-    if not args.episodes and config.get("tvdb_api_key") and Confirm.ask("Use TVDB names?", default=True):
+    if not args.episodes and config.get("tvdb_api_key") and Confirm.ask("Use TVDB names?", default=setting(config, "tvdb")):
         official = tvdb_names(season, numbers, config["tvdb_api_key"])
     if official:
         series, season_no, names = official
@@ -652,6 +693,7 @@ def main():
     ap = argparse.ArgumentParser(description="Download anime episodes.")
     ap.add_argument("query", nargs="?", help="anime name or page URL")
     ap.add_argument("-e", "--episodes", help="e.g. 1-5,8 or all (skips the questions)")
+    ap.add_argument("--latest", action="store_true", help="only the last episode")
     ap.add_argument("-o", "--output", help="folder to save into")
     ap.add_argument("-s", "--source", help="preferred video host, e.g. ansembed, vidmoly")
     ap.add_argument("-j", "--jobs", type=int, help="episodes downloaded at once (1-8)")

@@ -10,16 +10,12 @@ from urllib.parse import urlparse
 import requests
 
 from sites import UA
-import challenge
 
 FILEMOON = {"bysedikamoum", "bysesukior", "filemoon", "mfw09"}
 
 
 def _page(url, referer):
-    headers = challenge.headers_pour(url, {"User-Agent": UA, "Referer": referer})
-    r = requests.get(url, headers=headers, timeout=20)
-    if challenge.est_challenge(r):
-        r = challenge.recover(url, r, referer)
+    r = requests.get(url, headers={"User-Agent": UA, "Referer": referer}, timeout=20)
     r.raise_for_status()
     return r
 
@@ -91,10 +87,6 @@ def resolve(url, referer=""):
         elif "uqload" in url:
             # the embed only loads with the Referer of the site that shows it
             stream = _find_stream(_page(url, referer or url).text)
-            if stream:
-                return stream, url
-        elif host(url) in FILEMOON:
-            stream = _find_stream(_page(url, referer).text)
             if stream:
                 return stream, url
         elif re.search(r"/e/", url):
