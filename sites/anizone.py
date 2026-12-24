@@ -30,6 +30,11 @@ def search(query):
     return [(a["main_title"], f"{BASE}/anime/{a['slug']}") for a in (lists[0] if lists else [])]
 
 
+def latest():
+    lists = _blocks(unescape(get(BASE + "/").text), r"latestEpisodes: ")
+    return [(f"{e['anime']['main_title']} - E{e['slug']}", e["url"]) for e in (lists[0] if lists else [])]
+
+
 def choices(url):
     return []
 

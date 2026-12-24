@@ -19,6 +19,16 @@ def search(query):
     return [(unescape(title), BASE + path) for path, title in found]
 
 
+def parse_latest(html):
+    found = re.findall(r'<a href="(/[\w-]+/saison-(\d+)/episode-(\d+)/(vostfr|vf)/)">.*?class="xcard-title">([^<]*)<', html, re.S)
+    return [(f"{unescape(title).strip()} - S{season} E{number} {lang.upper()}", BASE + path)
+            for path, season, number, lang, title in found]
+
+
+def latest():
+    return parse_latest(get(BASE + "/").text)
+
+
 def _parts(url):
     return urlparse(url).path.strip("/").split("/")
 

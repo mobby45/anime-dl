@@ -1,6 +1,7 @@
 import json
 import re
 from functools import lru_cache
+from html import unescape
 from urllib.parse import urlparse
 
 from . import Season, SiteError, get
@@ -23,6 +24,11 @@ def search(query):
     words = re.findall(r"[a-z0-9]+", query.lower())
     return [(s.replace("-", " ").title(), f"{BASE}/anime/{s}")
             for s in _slugs() if words and all(w in s for w in words)]
+
+
+def latest():
+    found = re.findall(r'href="(/anime/[\w-]+/saison-\d+/episode-(\d+))">.*?<img alt="([^"]*)"', get(BASE + "/").text, re.S)
+    return [(f"{unescape(title)} - E{number}", BASE + path) for path, number, title in found]
 
 
 def parse_episodes(html):

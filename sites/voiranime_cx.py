@@ -29,6 +29,12 @@ def search(query):
     return [(unescape(title).strip(), url) for url, title in found]
 
 
+def latest():
+    found = re.findall(rf'class="item-thumb[^"]*"[^>]*>\s*<a href="({BASE}/anime/[\w-]+/)" title="([^"]*)"',
+                       get(BASE + "/").text)
+    return [(unescape(title).strip(), url) for url, title in found]
+
+
 def parse_episodes(html, slug):
     """{number: url}. The anime slug is stripped first: its own digits are a season, not an episode."""
     prefix = slug.removesuffix("-vf")

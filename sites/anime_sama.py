@@ -34,6 +34,17 @@ def search(query):
             for href, title in found]
 
 
+def parse_latest(html):
+    block = html.partition('id="containerAjoutsAnimes"')[2].partition('id="containerAjoutsScans"')[0]
+    found = re.findall(r'data-nom="([^"]*)".*?class="as-carte-lien" href="([^"]+)"', block, re.S)
+    return [(f"{unescape(name)} {url.rstrip('/').rsplit('/', 1)[-1].upper()}", urljoin(f"https://{DOMAIN}/", url))
+            for name, url in found if url.rstrip("/").endswith(("vf", "vostfr"))]
+
+
+def latest():
+    return parse_latest(get(f"https://{DOMAIN}/").text)
+
+
 def parse_seasons(html):
     """[(name, 'saison1'), ...] from the catalogue page."""
     html = re.sub(r"/\*.*?\*/", "", html, flags=re.S)  # the template example is commented out

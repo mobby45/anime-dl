@@ -1,6 +1,6 @@
 # anime-dl
 
-Download anime episodes from Anime-Sama, FRAnime, VoirAnime (voiranime.rip), VoirAnime.cx, French-Anime, AnimesUltra, AniZone (original audio, subtitles saved beside the video) and AnimeVOST (animevost.fr) from the terminal.
+Download anime episodes from Anime-Sama, FRAnime, VoirAnime (voiranime.rip), VoirAnime.cx, French-Anime, AnimesUltra, AniZone (original audio, subtitles saved beside the video) and AnimeVOST (animevost.fr) from the terminal. Press Enter at the first question to list new releases. English titles (from AniList) are shown in parentheses.
 Only download what you have the right to: these sites may host unlicensed content.
 
 ## Install

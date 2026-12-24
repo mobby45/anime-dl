@@ -28,6 +28,7 @@ try:
 except ImportError as e:
     sys.exit(f"Missing library '{e.name}'. Run: python -m pip install -r requirements.txt")
 
+import anilist
 import players
 import tvdb
 from sites import Season, SiteError, get, load_sites
@@ -39,7 +40,7 @@ STOP = threading.Event()  # set by Ctrl+C
 
 GUIDE = """[bold cyan]Welcome![/] Four steps:
 
-  1. Type an anime name, or paste a URL (supported site, or a video player link from your browser).
+  1. Type an anime name, paste a URL (supported site or video player), or press Enter for new releases.
   2. Pick the result, then the season and language.
   3. Pick episodes: [bold]3[/], [bold]1-5[/], [bold]1,4,7-9[/] or [bold]all[/].
   4. Pick a video source (or Enter for automatic) and a folder.
@@ -439,6 +440,34 @@ def search_all(query, sites):
             for title, url in sorted(rows, key=lambda r: closeness(query, r[0]))]
 
 
+def pick_from(results, title="Which one"):
+    """results: [(site, title, url)] -> the chosen (site, url)."""
+    rows = []
+    english = anilist.english_titles([name for _, name, _ in results])
+    for site, name, _ in results:
+        lang = language(site, name)
+        rows.append((f"{name} ({english[name]})" if name in english else name, Text(lang, style=LANGUAGE_COLORS.get(lang, "")), site.NAME))
+    i = pick(title, rows, ["Title", "Language", "Site"])
+    return results[i][0], results[i][2]
+
+
+def newest(sites, per_site=8):
+    """What the home pages show right now, one site after the other."""
+    def run(site):
+        try:
+            found = site.latest()[:per_site]
+        except Exception as e:
+            warn(f"{site.NAME}: {e}")
+            return []
+        if not found:
+            warn(f"{site.NAME}: no new release found, the page may have changed.")
+        return [(site, title, url) for title, url in found]
+
+    listing = [s for s in sites if hasattr(s, "latest")]
+    with ThreadPoolExecutor(len(listing) or 1) as pool:
+        return [row for rows in pool.map(run, listing) for row in rows]
+
+
 def find_url(query, sites):
     """Name or URL -> (site, url)."""
     if "://" in query:
@@ -457,12 +486,7 @@ def find_url(query, sites):
     rank = [seen.setdefault(r[0].NAME, []).append(r) or len(seen[r[0].NAME]) for r in results]
     # French first; then every site's best match before anyone's long tail
     results = [r for _, r in sorted(zip(rank, results), key=lambda x: (group(x[1]) != "VF / VOSTFR", x[0], x[1][0].NAME))]
-    rows = []
-    for site, title, _ in results:
-        lang = language(site, title)
-        rows.append((title, Text(lang, style=LANGUAGE_COLORS.get(lang, "")), site.NAME))
-    i = pick("Which one", rows, ["Title", "Language", "Site"])
-    return results[i][0], results[i][2]
+    return pick_from(results)
 
 
 def remove_if_empty(folder):
@@ -517,10 +541,15 @@ def tvdb_names(season, numbers, key):
 
 
 def session(args, config, sites):
-    query = (args.query or Prompt.ask("[bold]Anime name or URL[/]")).strip()
-    if not query:
-        return 1
-    site, url = find_url(query, sites)
+    query = (args.query or Prompt.ask("[bold]Anime name or URL[/] (Enter: new releases)", default="",
+                                      show_default=False)).strip()
+    if query:
+        site, url = find_url(query, sites)
+    else:
+        found = newest(sites)
+        if not found:
+            raise SiteError("No new release found on any site.")
+        site, url = pick_from(found, "New releases")
     info(f"Loading from {site.NAME}...")
     options = site.choices(url)
     if options:

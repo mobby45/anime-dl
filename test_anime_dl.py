@@ -188,4 +188,9 @@ from sites import animesultra
 servers = [{"serverType": "VF", "serverUrl": "a"}, {"serverType": "vostfr", "serverUrl": "b"}, {"serverType": "vf", "serverUrl": ""}]
 assert animesultra.players_for(servers, "vf") == ["a"] and animesultra.players_for(servers, "vostfr") == ["b"]
 assert animesultra.match("https://ww.animesultra.org/watch/x") and not animesultra.match("https://animesultra.example/watch/x")
+import anilist
+assert anilist.clean("X Saison 2 - S1 E12 VOSTFR") == "X season 2"
+media = {"title": {"romaji": "Shingeki no Kyojin", "english": "Attack on Titan"}}
+assert anilist.pick_english("Shingeki no Kyojin VF", media) == "Attack on Titan"
+assert anilist.pick_english("Attack on Titan", media) is None and anilist.pick_english("Naruto", media) is None
 print("All checks passed.")
