@@ -119,4 +119,8 @@ assert est_challenge(page(403, "<title>Just a moment...</title>"))
 assert est_challenge(page(503, "", **{"cf-mitigated": "challenge"}))
 assert not est_challenge(page(200, '{"title": "Just a moment"}'))
 assert not est_challenge(page(403, "Forbidden")) and not est_challenge(page(200, "<p>page</p>"))
+from sites import animesultra
+servers = [{"serverType": "VF", "serverUrl": "a"}, {"serverType": "vostfr", "serverUrl": "b"}, {"serverType": "vf", "serverUrl": ""}]
+assert animesultra.players_for(servers, "vf") == ["a"] and animesultra.players_for(servers, "vostfr") == ["b"]
+assert animesultra.match("https://ww.animesultra.org/watch/x") and not animesultra.match("https://animesultra.example/watch/x")
 print("All checks passed.")
