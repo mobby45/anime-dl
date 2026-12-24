@@ -111,4 +111,6 @@ with tempfile.TemporaryDirectory() as tmp:
         subs = anime_dl.Season("t", [1], None, subtitles=lambda n, langs=langs: [(l, "u.ass") for l in langs])
         anime_dl.save_subtitles(subs, 1, pathlib.Path(tmp, "x"))
 assert said == ["E01 subtitles: en, fr", "E01 subtitles: en (no French)", "E01 subtitles: none"], said
+assert anime_dl.host_label("vidmoly").style == "green" and anime_dl.host_label("vk").style == "yellow"
+assert anime_dl.host_label(players.host("https://Smoothpre.com/x")).style == "red"
 print("All checks passed.")

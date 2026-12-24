@@ -14,7 +14,7 @@ from sites import UA
 
 def host(url):
     parts = urlparse(url).netloc.split(".")
-    return parts[-2] if len(parts) > 1 else url
+    return parts[-2].lower() if len(parts) > 1 else url
 
 
 def _page(url, referer):
@@ -83,7 +83,8 @@ def resolve(url, referer=""):
             if stream:
                 return stream, url
         elif "uqload" in url:
-            stream = _find_stream(_page(url, url).text)
+            # the embed only loads with the Referer of the site that shows it
+            stream = _find_stream(_page(url, referer or url).text)
             if stream:
                 return stream, url
         elif re.search(r"/e/", url):

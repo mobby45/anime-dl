@@ -24,6 +24,7 @@ try:
     from rich.progress import BarColumn, Progress, SpinnerColumn, TextColumn, TimeRemainingColumn
     from rich.prompt import Confirm, Prompt
     from rich.table import Table
+    from rich.text import Text
 except ImportError as e:
     sys.exit(f"Missing library '{e.name}'. Run: python -m pip install -r requirements.txt")
 
@@ -101,8 +102,13 @@ def safe_name(name, suffix=""):
 
 DEAD_HOSTS = {"sibnet"}
 FILEMOON = {"bysedikamoum", "bysesukior", "filemoon", "mfw09"}  # demand captcha/proof-of-work
-# Usually refuse scripts (Filemoon and its clones need proof-of-work/captcha): tried last, not dropped.
-LAST_HOSTS = FILEMOON | {"streamtape", "vidara", "lplaygo", "vk"}  # vk works but is very slow
+# Failed every time when tested (2026-12): unsupported player, Cloudflare check or dead domain.
+BROKEN = {"hgcloud", "savefiles", "lplaygo", "vidsonic", "smoothpre", "oneupload", "guccihide", "vvide0", "embed4me",
+          "yourupload", "getvid", "myvi", "vudeo", "younetu", "streamvid", "sblongvu", "vido", "upstream", "lvturbo",
+          "likessb", "ahvsh", "up4fun", "streamhide"}
+WORKING = {"ansembed", "vidmoly", "uqload", "gupload", "vid-cdn", "xin-cdn", "voembed", "mail", "brittanytotalunder"}
+# Tried last, not dropped: they may be an episode's only source. vk works but is very slow.
+LAST_HOSTS = FILEMOON | BROKEN | {"streamtape", "vidara", "vk"}
 
 
 def order_sources(urls, preferred):
@@ -321,7 +327,7 @@ def pick(title, labels, headers=None):
             table.add_column(name)
         for i in range(shown, min(shown + PAGE, len(labels))):
             cells = labels[i] if headers else (labels[i],)
-            table.add_row(str(i + 1), *map(escape, cells))
+            table.add_row(str(i + 1), *(c if isinstance(c, Text) else escape(c) for c in cells))
         console.print(table)
         shown = min(shown + PAGE, len(labels))
         if shown < len(labels):
@@ -364,6 +370,15 @@ def language(site, title):
     if found:
         return {"vostfr": "VOSTFR"}.get(found[1].lower(), "VF")
     return getattr(site, "UNTAGGED", "VF / VOSTFR")
+
+
+LANGUAGE_COLORS = {"VF": "cyan", "VOSTFR": "yellow", "VF / VOSTFR": "green", "VO + subtitles": "magenta"}
+
+
+def host_label(host):
+    """Green: downloaded when tested. Yellow: slow or unknown. Red: blocked or broken."""
+    color = "green" if host in WORKING else "red" if host in FILEMOON | BROKEN else "yellow"
+    return Text(host, style=color)
 
 
 def base_title(title):
@@ -434,7 +449,10 @@ def find_url(query, sites):
     rank = [seen.setdefault(r[0].NAME, []).append(r) or len(seen[r[0].NAME]) for r in results]
     # French first; then every site's best match before anyone's long tail
     results = [r for _, r in sorted(zip(rank, results), key=lambda x: (group(x[1]) != "VF / VOSTFR", x[0], x[1][0].NAME))]
-    rows = [(title, language(site, title), site.NAME) for site, title, _ in results]
+    rows = []
+    for site, title, _ in results:
+        lang = language(site, title)
+        rows.append((title, Text(lang, style=LANGUAGE_COLORS.get(lang, "")), site.NAME))
     i = pick("Which one", rows, ["Title", "Language", "Site"])
     return results[i][0], results[i][2]
 
@@ -520,7 +538,8 @@ def session(args, config, sites):
     if preferred is None and not args.episodes:
         hosts = list(dict.fromkeys(players.host(u) for u in order_sources(season.sources(numbers[0]), None)))
         if len(hosts) > 1:
-            i = pick("Video source", ["automatic"] + hosts)
+            console.print("[green]green[/] works   [yellow]yellow[/] slow or unknown   [red]red[/] blocked or broken")
+            i = pick("Video source", ["automatic"] + [host_label(h) for h in hosts])
             preferred = hosts[i - 1] if i else None
 
     if not args.output:
