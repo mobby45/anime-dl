@@ -30,7 +30,7 @@ python anime_dl.py <URL> -e 1-5 -j 3 --mp4 -o ~/Anime
 
 | Option | Effect |
 |--------|--------|
-| `-e` | episodes (`3`, `1-5`, `1,4`, `all`); skips the questions |
+| `-e` | episodes (`3`, `1-5`, `1,4`, `all`); skips the download questions (your settings apply); a search or a season choice still asks |
 | `-o` | output folder |
 | `-s` | preferred host (`ansembed`, `vidmoly`, ...); others remain fallbacks |
 | `-j` | episodes at once |
@@ -53,7 +53,6 @@ If a source fails, the next one of the same language is tried. Existing episodes
 - VK works but is throttled (about 250 KB/s when tested), so it is tried last too.
 - **Anime-Sama** changes domain often. Set `ANIME_SAMA_DOMAIN=new.domain` if it moved.
 - **FRAnime** limits request rates. Ask for fewer episodes if it reports throttling.
-  The app does not bypass it, so downloads fail while the check is on. That path is untested.
 
 ## Licence and credits
 

@@ -22,6 +22,10 @@ class SiteError(Exception):
     """A message meant for the user."""
 
 
+class NotFound(SiteError):
+    """404: the page is absent, unlike a network failure."""
+
+
 @dataclass
 class Season:
     title: str                    # used for folder and file names
@@ -52,7 +56,7 @@ def get(url, session=None, **kw):
     if est_challenge(r):
         raise SiteError(f"{url} blocks programs (Cloudflare check). Try another site.")
     if r.status_code == 404:
-        raise SiteError(f"Page not found (404): {url}. Check the URL.")
+        raise NotFound(f"Page not found (404): {url}. Check the URL.")
     if not r.ok:
         raise SiteError(f"{url} answered HTTP {r.status_code}.")
     return r

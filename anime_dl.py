@@ -620,9 +620,10 @@ def session(args, config, sites):
             i = pick("Video source", ["automatic"] + [host_label(h) for h in hosts])
             preferred = hosts[i - 1] if i else None
 
-    if not args.output:
+    chosen = args.output or (setting(config, "folder") if args.episodes else None)
+    if not chosen:
         step("Options")
-    folder = Path(args.output or Prompt.ask("Save into", default=setting(config, "folder"))).expanduser()
+    folder = Path(chosen or Prompt.ask("Save into", default=setting(config, "folder"))).expanduser()
     try:
         folder.mkdir(parents=True, exist_ok=True)
     except OSError as e:
@@ -632,7 +633,13 @@ def session(args, config, sites):
     save_config(config)
 
     jobs, fast, mp4, quality = args.jobs, args.fast, args.mp4, args.quality
-    if not args.episodes:  # guided mode asks for what was not given on the command line
+    if args.episodes:  # no questions: the settings fill what the command line left out
+        if quality is None and setting(config, "quality") != "best":
+            quality = int(setting(config, "quality"))
+        jobs = jobs or int(setting(config, "jobs"))
+        fast = fast or setting(config, "fast")
+        mp4 = mp4 or setting(config, "mp4")
+    else:  # guided mode asks for what was not given on the command line
         if quality is None:
             answer = Prompt.ask("Quality", choices=["best", "1080", "720", "480"], default=setting(config, "quality"))
             quality = None if answer == "best" else int(answer)

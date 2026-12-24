@@ -161,4 +161,27 @@ assert anilist.clean("X Saison 2 - S1 E12 VOSTFR") == "X season 2"
 media = {"title": {"romaji": "Shingeki no Kyojin", "english": "Attack on Titan"}}
 assert anilist.pick_english("Shingeki no Kyojin VF", media) == "Attack on Titan"
 assert anilist.pick_english("Attack on Titan", media) is None and anilist.pick_english("Naruto", media) is None
+# AniZone: only a 404 removes episodes from the count
+from sites import NotFound, SiteError, anizone
+
+
+def anizone_count(error):
+    def fake(url, **kw):
+        if url.endswith("/x"):
+            return type("R", (), {"text": "100 Episodes"})
+        if url.endswith("/100"):
+            raise error("x")
+        return None
+
+    real, anizone.get = anizone.get, fake
+    try:
+        return anizone.load(anizone.BASE + "/anime/x").numbers[-1]
+    except SiteError:
+        return "error"
+    finally:
+        anizone.get = real
+
+
+assert anizone_count(NotFound) == 99 and anizone_count(SiteError) == "error"
+
 print("All checks passed.")

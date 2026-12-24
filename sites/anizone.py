@@ -3,7 +3,7 @@ import re
 from html import unescape
 from urllib.parse import quote, urlparse
 
-from . import Season, SiteError, get
+from . import NotFound, Season, SiteError, get
 
 NAME = "AniZone"
 GROUP = "original audio + subtitles"  # other sites are French (VF/VOSTFR)
@@ -60,7 +60,7 @@ def load(url):
         try:
             get(f"{BASE}/anime/{slug}/{last}")
             break
-        except SiteError:
+        except NotFound:  # a network error must not hide episodes
             last -= 1
     title = re.search(r"<title>(.*?)(?: — AniZone)?</title>", html, re.S)
     cache = {}
