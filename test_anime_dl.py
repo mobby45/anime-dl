@@ -113,4 +113,10 @@ with tempfile.TemporaryDirectory() as tmp:
 assert said == ["E01 subtitles: en, fr", "E01 subtitles: en (no French)", "E01 subtitles: none"], said
 assert anime_dl.host_label("vidmoly").style == "green" and anime_dl.host_label("vk").style == "yellow"
 assert anime_dl.host_label(players.host("https://Smoothpre.com/x")).style == "red"
+from sites import est_challenge
+page = lambda status, text, **h: type("R", (), {"status_code": status, "text": text, "headers": h})
+assert est_challenge(page(403, "<title>Just a moment...</title>"))
+assert est_challenge(page(503, "", **{"cf-mitigated": "challenge"}))
+assert not est_challenge(page(200, '{"title": "Just a moment"}'))
+assert not est_challenge(page(403, "Forbidden")) and not est_challenge(page(200, "<p>page</p>"))
 print("All checks passed.")

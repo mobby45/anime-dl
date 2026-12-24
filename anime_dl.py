@@ -284,6 +284,8 @@ def download_episode(season, number, folder, preferred, fast, mp4, progress, qua
                     return False
                 except Exception as e:
                     reason = re.sub(r"\x1b\[[0-9;]*m", "", str(e)).splitlines()[0][:150] if str(e) else type(e).__name__
+                    if "anti-bot" in str(e) or "Cloudflare" in str(e):  # yt-dlp's wording
+                        reason = "this player blocks programs (Cloudflare check), try another source"
                     warn(f"{label} failed: {reason}")
                     continue
             finally:

@@ -32,6 +32,16 @@ class Season:
     subtitles: Callable = None    # number -> [(language, url)], saved next to the video
 
 
+def est_challenge(r):
+    """A bot check, not an ordinary error: the status alone does not say which."""
+    if r.status_code not in (403, 503):
+        return False
+    if r.headers.get("cf-mitigated") == "challenge":
+        return True
+    head = r.text[:2000]
+    return any(m in head for m in ("Just a moment", "cf-chl", "__cf_chl", "Checking your browser", "Attention Required"))
+
+
 def get(url, session=None, **kw):
     kw.setdefault("timeout", 30)
     kw["headers"] = {"User-Agent": UA, **kw.get("headers", {})}
@@ -39,6 +49,8 @@ def get(url, session=None, **kw):
         r = (session or requests).get(url, **kw)
     except requests.RequestException as e:
         raise SiteError(f"Network error on {url}: {type(e).__name__}. Check your connection.")
+    if est_challenge(r):
+        raise SiteError(f"{url} blocks programs (Cloudflare check). Try another site.")
     if r.status_code == 404:
         raise SiteError(f"Page not found (404): {url}. Check the URL.")
     if not r.ok:
