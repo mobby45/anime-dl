@@ -31,6 +31,7 @@ except ImportError as e:
 import players
 import tvdb
 from sites import Season, SiteError, get, load_sites
+import challenge
 
 CONFIG = Path.home() / ".anime_dl.json"
 console = Console()
@@ -101,7 +102,7 @@ def safe_name(name, suffix=""):
 
 
 DEAD_HOSTS = {"sibnet"}
-FILEMOON = {"bysedikamoum", "bysesukior", "filemoon", "mfw09"}  # demand captcha/proof-of-work
+FILEMOON = players.FILEMOON  # set in players.py; demand captcha/proof-of-work
 # Failed every time when tested (2026-12): unsupported player, Cloudflare check or dead domain.
 BROKEN = {"hgcloud", "savefiles", "lplaygo", "vidsonic", "smoothpre", "oneupload", "guccihide", "vvide0", "embed4me",
           "yourupload", "getvid", "myvi", "vudeo", "younetu", "streamvid", "sblongvu", "vido", "upstream", "lvturbo",
@@ -177,12 +178,15 @@ def video_format(quality):
 
 
 def fetch_one(url, referer, work, fast, hook, quality=None):
-    if players.host(url) in FILEMOON:
+    if players.host(url) in FILEMOON and not challenge.conteneur_disponible():
         raise RuntimeError("Filemoon blocks downloaders, try another source")
     stream, referer = players.resolve(url, referer)
+    # cf_clearance belongs to the player's domain, not to the CDN serving the stream
+    ua = challenge.ua_pour(url)
+    jar = challenge.cookiefile_pour(url, work)
     options = {
         "outtmpl": str(work / "video.%(ext)s"),
-        "http_headers": {"Referer": referer},
+        "http_headers": {"Referer": referer, **({"User-Agent": ua} if ua else {})},
         "progress_hooks": [hook],
         "logger": Quiet(), "quiet": True, "noprogress": True, "no_warnings": True,
         "format": video_format(quality),
@@ -195,6 +199,8 @@ def fetch_one(url, referer, work, fast, hook, quality=None):
     if fast and shutil.which("aria2c"):
         options["external_downloader"] = {"http": "aria2c"}
         options["external_downloader_args"] = {"aria2c": ["-x16", "-s16", "-k1M", "--quiet"]}
+    if jar:
+        options["cookiefile"] = str(jar)
     threads = 16 if fast else 4
     for attempt in (threads, 1):  # parallel fragments sometimes crash; retry one by one
         try:
@@ -204,7 +210,7 @@ def fetch_one(url, referer, work, fast, hook, quality=None):
         except Exception as e:
             if attempt == 1 or STOP.is_set() or "closed file" not in str(e):
                 raise
-    files = [f for f in work.iterdir() if f.suffix not in (".part", ".ytdl")]
+    files = [f for f in work.iterdir() if f.suffix not in (".part", ".ytdl", ".txt")]
     if not files or max(f.stat().st_size for f in files) < 100_000:
         raise RuntimeError("downloaded file is empty or too small")
     if len(files) > 1:
