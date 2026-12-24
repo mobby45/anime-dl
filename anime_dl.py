@@ -107,7 +107,8 @@ FILEMOON = players.FILEMOON  # set in players.py; demand captcha/proof-of-work
 BROKEN = {"hgcloud", "savefiles", "lplaygo", "vidsonic", "smoothpre", "oneupload", "guccihide", "vvide0", "embed4me",
           "yourupload", "getvid", "myvi", "vudeo", "younetu", "streamvid", "sblongvu", "vido", "upstream", "lvturbo",
           "likessb", "ahvsh", "up4fun", "streamhide"}
-WORKING = {"ansembed", "vidmoly", "uqload", "gupload", "vid-cdn", "xin-cdn", "voembed", "mail", "brittanytotalunder"}
+WORKING = {"ansembed", "vidmoly", "uqload", "gupload", "vid-cdn", "xin-cdn", "voembed", "mail", "brittanytotalunder",
+           "minochinos"}
 # Tried last, not dropped: they may be an episode's only source. vk works but is very slow.
 LAST_HOSTS = FILEMOON | BROKEN | {"streamtape", "vidara", "vk"}
 

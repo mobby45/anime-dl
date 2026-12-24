@@ -5,7 +5,7 @@ Hosts yt-dlp already handles (vidmoly, ansembed, ...) go straight through.
 import base64
 import json
 import re
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import requests
 
@@ -18,6 +18,9 @@ def _page(url, referer):
     r = requests.get(url, headers={"User-Agent": UA, "Referer": referer}, timeout=20)
     r.raise_for_status()
     return r
+
+
+VIDHIDE = {"bingezove", "minochinos", "callistanise"}  # same player software, rotating domains
 
 
 def host(url):
@@ -74,6 +77,12 @@ def _find_stream(html):
     return m[1] if m else None
 
 
+def vidhide_stream(html, page_url):
+    """The stream sits in packed JavaScript, as a full address or a path on the player's host."""
+    m = re.search(r"""["']((?:https?://|/)[^"'\s<>]+\.m3u8[^"'\s<>]*)["']""", unpack(html))
+    return urljoin(page_url, m[1]) if m else None
+
+
 def resolve(url, referer=""):
     """-> (url_to_download, referer). Falls back to the page itself for yt-dlp."""
     vk = re.search(r"vk\.com/video_ext\.php\?oid=(-?\d+)&id=(\d+)", url)
@@ -89,6 +98,11 @@ def resolve(url, referer=""):
             stream = _find_stream(_page(url, referer or url).text)
             if stream:
                 return stream, url
+        elif host(url) in VIDHIDE:
+            r = _page(url, referer)
+            stream = vidhide_stream(r.text, r.url)
+            if stream:
+                return stream, r.url
         elif re.search(r"/e/", url):
             r = _page(url, referer)
             jump = re.search(r"window\.location\.href\s*=\s*'(https?://[^']+)'", r.text)

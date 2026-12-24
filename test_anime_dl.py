@@ -223,4 +223,10 @@ got = anime_dl.tvdb_names(Season("X", [1], None), [1], "k", ["X (2020)", "7", "X
 assert got[0] == "X (2020) {tvdb-7}" and got[2][1] == (1, "X - S01E01 - Start")
 anime_dl.tvdb.login, anime_dl.tvdb.episodes = real
 
+# VidHide: stream given as a path on the player's host
+import players
+
+assert players.vidhide_stream('x={"a":"/stream/k/master.m3u8"}', "https://h.com/v/1") == "https://h.com/stream/k/master.m3u8"
+assert players.vidhide_stream("<html>Loading</html>", "https://h.com/v/1") is None
+
 print("All checks passed.")
