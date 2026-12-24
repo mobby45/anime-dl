@@ -196,7 +196,7 @@ def fetch_one(url, referer, work, fast, hook, quality=None):
     if fast and shutil.which("aria2c"):
         options["external_downloader"] = {"http": "aria2c"}
         options["external_downloader_args"] = {"aria2c": ["-x16", "-s16", "-k1M", "--quiet"]}
-    threads = 16 if fast else 4
+    threads = 32 if fast else 16
     for attempt in (threads, 1):  # parallel fragments sometimes crash; retry one by one
         try:
             with yt_dlp.YoutubeDL({**options, "concurrent_fragment_downloads": attempt}) as ydl:
