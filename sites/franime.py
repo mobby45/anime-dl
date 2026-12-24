@@ -42,7 +42,7 @@ def _url(a, **params):
 def search(query):
     q = slugify(query)
     return [(a.get("title") or a.get("titleO"), _url(a)) for a in _catalogue()
-            if any(q in slugify(n) for n in _names(a) if isinstance(n, str))]
+            if q and any(q in slugify(n) for n in _names(a) if isinstance(n, str))]
 
 
 def _anime(url):

@@ -205,4 +205,11 @@ def seasons(error):
 
 assert seasons(NotFound) == 1 and seasons(SiteError) == "error"
 
+# FRAnime: a query with no Latin letter or digit must not match the whole catalogue
+from sites import franime
+
+real, franime._catalogue = franime._catalogue, lambda: [{"id": 1, "title": "Frieren"}]
+assert franime.search("!!") == [] and len(franime.search("frie")) == 1
+franime._catalogue = real
+
 print("All checks passed.")
