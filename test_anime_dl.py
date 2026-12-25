@@ -396,4 +396,108 @@ season.sources(1), season.sources(1)
 assert len(calls) == 2
 franime._catalogue, franime._call = real_catalogue, real_call
 
+# FRAnime: un lecteur par index, arrêt à deux liens
+class FrOk:
+    status_code, text = 200, "https://video.sibnet.ru/shell.php?videoid=1"
+
+
+class FrBad:
+    status_code, text = 200, "https://franime.fr"
+
+
+fr_calls, fr_real = [], (franime._catalogue, franime._call)
+
+
+def fr_anime(lecteurs):
+    return [{"id": 1, "title": "Show", "saisons": [
+        {"title": "Saison 1", "episodes": [{"lang": {"vf": {"lecteurs": list(lecteurs)}}}]}]}]
+
+
+def fr_season(lecteurs, replies):
+    franime._catalogue = lambda: fr_anime(lecteurs)
+    franime._call = lambda url: fr_calls.append(url) or next(replies)
+    return franime.load("https://franime.fr/anime/show?anime_id=1&pos=0&lang=vf")
+
+
+assert len(fr_season(["s"] * 9, iter(FrOk() for _ in range(9))).sources(1)) == 9
+assert len(fr_calls) == 9
+
+fr_calls.clear()
+season = fr_season(["a", "b", "c"], iter(FrBad() for _ in range(3)))
+try:
+    season.sources(1)
+except SiteError as error:
+    assert "sans lien" in str(error) and "3 × franime.fr" in str(error), error
+else:
+    raise AssertionError("corps dégradés acceptés")
+
+# un lien franime.fr collé garde sa saison, sa langue et son épisode
+franime._catalogue = lambda: fr_anime(["a"])
+pasted = "https://franime.fr/anime/show?anime_id=1&s=1&ep=1&lang=vf"
+assert franime.choices(pasted) == []
+assert franime.load(pasted).preselect == [1] and franime.load(pasted).title == "Show Saison 1 VF"
+assert franime.choices("https://franime.fr/anime/show?anime_id=1")[0][0] == "Saison 1 [VF]"
+
+# une URL nue se passe de décodage
+fr_calls.clear()
+franime._catalogue = lambda: fr_anime(["u"])
+franime._call = lambda url: fr_calls.append(url) or type(
+    "R", (), {"status_code": 200, "text": "https://uqload.cx/x"})
+assert franime.load("https://franime.fr/anime/show?anime_id=1&pos=0&lang=vf").sources(1) == ["https://uqload.cx/x"]
+
+# un corps indécodable n'empêche pas le suivant ; un 404 non plus
+fr_secret = base64.b64encode(bytes(b ^ 7 for b in b"https://filemoon.sx/e/z").hex().encode()).decode()
+fr_calls.clear()
+franime._catalogue = lambda: fr_anime(["a", "b"])
+franime._call = lambda url: fr_calls.append(url) or type("R", (), {
+    "status_code": 200,
+    "text": "pas une url" if len(fr_calls) == 1 else f"https://franime.fr/watch2/?b={fr_secret}"})
+assert franime.load("https://franime.fr/anime/show?anime_id=1&pos=0&lang=vf").sources(1) == ["https://filemoon.sx/e/z"]
+assert len(fr_calls) == 2
+
+fr_calls.clear()
+franime._call = lambda url: fr_calls.append(url) or type("R", (), {
+    "status_code": 404 if len(fr_calls) == 1 else 200, "text": "https://uqload.cx/y"})
+assert franime.load("https://franime.fr/anime/show?anime_id=1&pos=0&lang=vf").sources(1) == ["https://uqload.cx/y"]
+
+# sibnet passe derrière, même arrivé en premier
+fr_calls.clear()
+franime._catalogue = lambda: fr_anime(["s", "u"])
+franime._call = lambda url: fr_calls.append(url) or type("R", (), {
+    "status_code": 200,
+    "text": "https://video.sibnet.ru/x" if len(fr_calls) == 1 else "https://uqload.cx/z"})
+assert franime.load("https://franime.fr/anime/show?anime_id=1&pos=0&lang=vf").sources(1) == [
+    "https://uqload.cx/z", "https://video.sibnet.ru/x"]
+
+# le même épisode n'est demandé qu'une fois
+fr_calls.clear()
+season = fr_season(["a", "b"], iter([FrOk(), FrOk()]))
+season.sources(1), season.sources(1)
+assert len(fr_calls) == 2
+
+# décodage tolérant et repli de saison
+assert decode_watch("https://franime.fr/watch2/?x=%%%") is None
+assert decode_watch("https://franime.fr/watch2/?x=" + base64.b64encode(b"zzzz").decode()) is None
+assert season_position({"saisons": [{"title": "Saison 1"}, {"title": "Saison 2"}]}, "1") == 0
+assert season_position({"saisons": [{"title": "Saison 1"}, {"title": "Saison 2"}]}, "3") is None
+
+franime._catalogue, franime._call = fr_real
+fr_calls.clear()
+
+# Vostfree: player ids become addresses, unknown players are skipped
+from sites import vostfree
+
+page = ('<option value="buttons_1">Episode 012</option><div id="buttons_1" class="button_box">'
+        '<div id="player_1" class="new_player_sibnet">Sibnet</div><div id="player_2" class="new_player_kaztube">K</div>'
+        '<div id="player_3" class="new_player_ok">OK</div></div>'
+        '<div id="content_player_1" class="player_box">11</div><div id="content_player_2" class="player_box">22</div>'
+        '<div id="content_player_3" class="player_box">33</div>')
+assert vostfree.parse_episodes(page) == {12: ["https://video.sibnet.ru/shell.php?videoid=11",
+                                             "https://www.ok.ru/videoembed/33"]}
+assert vostfree.parse_results('<div class="search-result"><div class="title"><a href="https://x/1.html">A &amp; B</a>') == [("A & B", "https://x/1.html")]
+
+block = ('<div class="new-episode"> <span></span><div class="title"><a href="https://x/2.html">Show FRENCH</a></div>'
+         '</div> <div class="episode">09</div>')
+assert vostfree.parse_latest(block * 2) == [("Show VF - E9", "https://x/2.html")]
+
 print("All checks passed.")
