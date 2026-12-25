@@ -40,14 +40,20 @@ def parse_episodes(html, slug):
     prefix = slug.removesuffix("-vf")
     out, others = {}, []
     for url, tail in re.findall(rf'href="({BASE}/anime/{slug}/([\w-]+)/)"', html):
-        m = re.search(r"^(\d+)(?:-(\d))?(?:-final)?-(?:vostfr|vf)$", tail.removeprefix(prefix + "-"))
+        m = re.search(r"^(\d+)(?:-(\d))?(?:x\d+)*(?:-final)?-(?:vostfr|vf)$", tail.removeprefix(prefix + "-"))
         if not m:
             if tail != "feed":
                 others.append(url)
             continue
         number = float(f"{m[1]}.{m[2]}") if m[2] else int(m[1])
         if out.setdefault(number, url) != url:
-            raise SiteError(f"Two pages claim episode {number} of {slug}: refusing to guess.")
+            raise SiteError(f"Deux pages pour l'épisode {number} de {slug} : je ne devine pas.")
+    # episodes named unlike the series (meitantei-precure -> star-detective-precure-46-vostfr)
+    if not out and len(set(others)) > 1:
+        for url in dict.fromkeys(others):
+            m = re.search(r"-(\d+)(?:-final)?-(?:vostfr|vf)/$", url)
+            if m and out.setdefault(int(m[1]), url) != url:
+                raise SiteError(f"Deux pages pour l'épisode {m[1]} de {slug} : je ne devine pas.")
     if not out and len(set(others)) == 1:  # a film: one page, no number
         out[1] = others[0]
     return out
@@ -66,7 +72,7 @@ def choices(url):
 def load(url):
     m = re.search(r"/anime/([\w-]+)(?:/([\w-]+))?", urlparse(url).path)
     if not m:
-        raise SiteError(f"Not a VoirAnime.cx anime URL: {url}")
+        raise SiteError(f"Lien VoirAnime.cx non reconnu : {url}")
     slug = m[1]
     episodes = parse_episodes(get(f"{BASE}/anime/{slug}/").text, slug)
     wanted = [n for n, u in episodes.items() if m[2] and u.rstrip("/").endswith("/" + m[2])]

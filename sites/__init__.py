@@ -52,13 +52,13 @@ def get(url, session=None, **kw):
     try:
         r = (session or requests).get(url, **kw)
     except requests.RequestException as e:
-        raise SiteError(f"Network error on {url}: {type(e).__name__}. Check your connection.")
+        raise SiteError(f"Erreur réseau sur {url} : {type(e).__name__}. Vérifiez la connexion.")
     if est_challenge(r):
-        raise SiteError(f"{url} blocks programs (Cloudflare check). Try another site.")
+        raise SiteError(f"{url} bloque les programmes (vérification Cloudflare). Essayez un autre site.")
     if r.status_code == 404:
-        raise NotFound(f"Page not found (404): {url}. Check the URL.")
+        raise NotFound(f"Page introuvable (404) : {url}. Vérifiez le lien.")
     if not r.ok:
-        raise SiteError(f"{url} answered HTTP {r.status_code}.")
+        raise SiteError(f"{url} a répondu HTTP {r.status_code}.")
     return r
 
 

@@ -20,8 +20,8 @@ def search(query):
 
 
 def parse_latest(html):
-    found = re.findall(r'<a href="(/[\w-]+/saison-(\d+)/episode-(\d+)/(vostfr|vf)/)">.*?class="xcard-title">([^<]*)<', html, re.S)
-    return [(f"{unescape(title).strip()} - S{season} E{number} {lang.upper()}", BASE + path)
+    found = re.findall(r'<a href="(/[\w-]+/([\w-]+)/episode-(\d+)/(vostfr|vf)/)">.*?class="xcard-title">([^<]*)<', html, re.S)
+    return [(f"{unescape(title).strip()} - {season.replace('saison-', 'S').replace('-', ' ')} E{number} {lang.upper()}", BASE + path)
             for path, season, number, lang, title in found]
 
 
@@ -53,7 +53,7 @@ def choices(url):
     if len(parts) >= 3 and parts[-1] in LANGS:  # season/language or episode URL
         return []
     seasons = [parts[1]] if len(parts) >= 2 else list(dict.fromkeys(
-        re.findall(rf"/{slug}/(saison-[\w-]+)/", get(f"{BASE}/{slug}/").text)))
+        re.findall(rf'href="/{slug}/([\w-]+)/"', get(f"{BASE}/{slug}/").text)))
     out = []
     for season in seasons:
         episodes = _episodes(slug, season)
@@ -65,7 +65,7 @@ def choices(url):
                 out.append((f"{season.replace('-', ' ').title()} [{lang.upper()}]",
                             f"{BASE}/{slug}/{season}/{lang}/"))
     if not out:
-        raise SiteError(f"No episode found on {url}.")
+        raise SiteError(f"Aucun épisode sur {url}.")
     return out
 
 
@@ -81,7 +81,7 @@ def load(url):
     # the episode page of a language only links the ones that exist.
     listed = _episodes(slug, season)
     if not listed:
-        raise SiteError(f"No episode found on {url}.")
+        raise SiteError(f"Aucun épisode sur {url}.")
     first = get(f"{BASE}/{slug}/{season}/episode-{min(listed)}/{lang}/").text
     numbers = lang_numbers(first, slug, season, lang)
     title = f"{slug.replace('-', ' ').title()} {season.replace('-', ' ').title()} {lang.upper()}"

@@ -22,7 +22,7 @@ def _slugs():
 
 def search(query):
     words = re.findall(r"[a-z0-9]+", query.lower())
-    return [(s.replace("-", " ").title(), f"{BASE}/anime/{s}")
+    return [(re.sub(r" \d{5,}$", "", s.replace("-", " ").title()), f"{BASE}/anime/{s}")  # ids in some slugs
             for s in _slugs() if words and all(w in s for w in words)]
 
 
@@ -35,7 +35,7 @@ def parse_episodes(html):
     """{number: {language: [player_url]}} from the data embedded in an episode page."""
     text = html.replace('\\"', '"')
     if len(set(re.findall(r'"season_id":(\d+)', text))) > 1:
-        raise SiteError("AnimeVOST page mixes several seasons: not supported, to avoid saving the wrong episode.")
+        raise SiteError("La page AnimeVOST mélange plusieurs saisons : non pris en charge, pour éviter le mauvais épisode.")
     out = {}
     for number, streams in re.findall(r'"episode_number":(\d+),[^\[\]]*?"streams":(\[[^\[\]]*\])', text):
         for s in json.loads(streams):
@@ -54,7 +54,7 @@ def _season(slug, season):
 def _parts(url):
     m = re.search(r"/anime/([\w-]+)(?:/saison-(\d+))?(?:/episode-(\d+))?", urlparse(url).path)
     if not m:
-        raise SiteError(f"Not an AnimeVOST anime URL: {url}")
+        raise SiteError(f"Lien AnimeVOST non reconnu : {url}")
     return m[1], m[2], m[3]
 
 
@@ -70,7 +70,7 @@ def choices(url):
         tail = f"/episode-{episode}" if episode else ""
         out += [(f"Saison {s} [{lang}]", f"{BASE}/anime/{slug}/saison-{s}{tail}?lang={lang}") for lang in langs]
     if not out:
-        raise SiteError(f"No episode found on {url}.")
+        raise SiteError(f"Aucun épisode sur {url}.")
     return out
 
 
@@ -79,6 +79,7 @@ def load(url):
     lang = url.split("lang=")[-1]
     episodes = _season(slug, season)
     numbers = sorted(n for n, langs in episodes.items() if lang in langs)
-    title = f"{slug.replace('-', ' ').title()} Saison {season} {lang}"
+    name = re.sub(r" \d{5,}$", "", slug.replace("-", " ").title())  # ids in some slugs
+    title = f"{name} Saison {season} {lang}"
     return Season(title, numbers, lambda n: episodes[n][lang],
                   [int(episode)] if episode else [], referer=BASE + "/")

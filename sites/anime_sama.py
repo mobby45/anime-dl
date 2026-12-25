@@ -22,16 +22,32 @@ def _fix(url):
     return f"https://{DOMAIN}{urlparse(url).path.rstrip('/')}/"
 
 
+ALIASES = {}  # title -> other titles, as listed beside each search result
+
+
+def parse_search(html):
+    """[(title, url)]; remembers the other titles of each."""
+    out = []
+    for href, body in re.findall(r'<a href="([^"]+)" class="asn-search-result">(.*?)</a>', html, re.S):
+        title = re.search(r"<h3[^>]*>(.*?)</h3>", body, re.S)
+        if not title:
+            continue
+        name = unescape(re.sub(r"<[^>]+>", "", title[1])).strip()
+        others = re.search(r'class="asn-search-result-subtitle">(.*?)</p>', body, re.S)
+        if others:
+            ALIASES[name] = [x.strip() for x in unescape(others[1]).split(",") if x.strip()]
+        out.append((name, urljoin(f"https://{DOMAIN}/", href)))
+    return out
+
+
 def search(query):
     try:
         r = requests.post(f"https://{DOMAIN}/template-php/defaut/fetch.php",
                           data={"query": query}, headers={"User-Agent": UA}, timeout=20)
         r.raise_for_status()
     except requests.RequestException as e:
-        raise SiteError(f"Anime-Sama search failed ({type(e).__name__}). The domain may have changed.")
-    found = re.findall(r'<a href="([^"]+)" class="asn-search-result">.*?<h3[^>]*>(.*?)</h3>', r.text, re.S)
-    return [(unescape(re.sub(r"<[^>]+>", "", title)).strip(), urljoin(f"https://{DOMAIN}/", href))
-            for href, title in found]
+        raise SiteError(f"Recherche Anime-Sama impossible ({type(e).__name__}). L'adresse du site a peut-être changé.")
+    return parse_search(r.text)
 
 
 def parse_latest(html):
@@ -63,7 +79,7 @@ def choices(url):
     base = f"https://{DOMAIN}/{'/'.join(parts[:2])}/"
     seasons = [(parts[2], parts[2])] if len(parts) == 3 else parse_seasons(get(base).text)
     if not seasons:
-        raise SiteError(f"No anime season on {base} (scan-only title, or wrong URL?).")
+        raise SiteError(f"Aucune saison sur {base} (scans seulement, ou mauvais lien ?).")
 
     def probe(item):
         name, path, lang = item
@@ -77,7 +93,7 @@ def choices(url):
     with ThreadPoolExecutor(8) as pool:
         out = [c for c in pool.map(probe, wanted) if c]
     if not out:
-        raise SiteError(f"No episodes found under {base}.")
+        raise SiteError(f"Aucun épisode trouvé sous {base}.")
     return out
 
 
@@ -132,7 +148,7 @@ def load(url):
     state = list(page())
     count = max((len(v) for v in state[0].values()), default=0)
     if not count:
-        raise SiteError(f"No episodes on {url}.")
+        raise SiteError(f"Aucun épisode sur {url}.")
 
     def resolve(ref):
         if not ref.startswith("lien:"):

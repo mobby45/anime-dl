@@ -16,7 +16,7 @@ def _call(method, path, **kw):
         r.raise_for_status()
         return r.json()["data"]
     except (requests.RequestException, ValueError, KeyError) as e:
-        raise TvdbError(f"TVDB request failed ({type(e).__name__}). Check your key and connection.")
+        raise TvdbError(f"Requête TVDB impossible ({type(e).__name__}). Vérifiez la clé et la connexion.")
 
 
 def login(key):

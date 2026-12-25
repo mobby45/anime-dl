@@ -82,12 +82,12 @@ finally:
 try:
     anime_dl.fetch_one("https://mfw09.org/e/1", "", None, False, None)
 except RuntimeError as e:
-    assert "another source" in str(e)
+    assert "autre lecteur" in str(e)
 else:
     raise AssertionError("Filemoon was not refused")
 
-site, link = anime_dl.find_url("https://vidmoly.biz/embed-abc.html", [])
-assert site is anime_dl.PlayerLink and site.load(link).title == "vidmoly embed-abc"
+site, versions = anime_dl.find_url("https://vidmoly.biz/embed-abc.html", [])
+assert site is anime_dl.PlayerLink and site.load(versions[0][2]).title == "vidmoly embed-abc"
 assert js_json(r"{\u0022a\u0022:\u0022x\\\/y\u0022}") == {"a": "x/y"}
 assert anime_dl.base_title("Konosuba Saison 2 (VF)") == "Konosuba"
 assert anime_dl.retry_queries("kono subarashii sekai ni", ["Konosuba"]) == ["Konosuba", "kono subarashii", "kono"]
@@ -129,7 +129,7 @@ try:
         for langs in (["en", "fr", "fr"], ["en"], []):
             subs = anime_dl.Season("t", [1], None, subtitles=lambda n, langs=langs: [(l, "u.ass") for l in langs])
             anime_dl.save_subtitles(subs, 1, pathlib.Path(tmp, "x"))
-    assert said == ["E01 subtitles: en, fr", "E01 subtitles: en (no French)", "E01 subtitles: none"], said
+    assert said == ["E01 sous-titres : en, fr", "E01 sous-titres : en (pas de français)", "E01 sous-titres : aucun"], said
 finally:
     anime_dl.info, anime_dl.warn, anime_dl.get = orig_dl
 
@@ -161,28 +161,27 @@ assert anilist.clean("X Saison 2 - S1 E12 VOSTFR") == "X season 2"
 media = {"title": {"romaji": "Shingeki no Kyojin", "english": "Attack on Titan"}}
 assert anilist.pick_english("Shingeki no Kyojin VF", media) == "Attack on Titan"
 assert anilist.pick_english("Attack on Titan", media) is None and anilist.pick_english("Naruto", media) is None
-# AniZone: only a 404 removes episodes from the count
+# AniZone: the episode list comes from an episode page, the site's count is the fallback
 from sites import NotFound, SiteError, anizone
 
 
-def anizone_count(error):
+def anizone_numbers(listing):
     def fake(url, **kw):
         if url.endswith("/x"):
             return type("R", (), {"text": "100 Episodes"})
-        if url.endswith("/100"):
-            raise error("x")
-        return None
+        if listing is None:
+            raise SiteError("timeout")
+        return type("R", (), {"text": listing})
 
     real, anizone.get = anizone.get, fake
     try:
-        return anizone.load(anizone.BASE + "/anime/x").numbers[-1]
-    except SiteError:
-        return "error"
+        return anizone.load(anizone.BASE + "/anime/x").numbers
     finally:
         anizone.get = real
 
 
-assert anizone_count(NotFound) == 99 and anizone_count(SiteError) == "error"
+assert anizone_numbers('href="https://anizone.to/anime/x/2" href="https://anizone.to/anime/x/1"') == [1, 2]
+assert len(anizone_numbers(None)) == 100
 
 # Anime-Sama: a network error must not hide a language
 from sites import anime_sama
@@ -228,5 +227,112 @@ import players
 
 assert players.vidhide_stream('x={"a":"/stream/k/master.m3u8"}', "https://h.com/v/1") == "https://h.com/stream/k/master.m3u8"
 assert players.vidhide_stream("<html>Loading</html>", "https://h.com/v/1") is None
+
+# VoirAnime.cx: episode pages named differently from the series
+from sites import voiranime_cx
+
+links = "".join(f'href="{voiranime_cx.BASE}/anime/meitantei/star-{n}-vostfr/"' for n in (2, 1))
+assert sorted(voiranime_cx.parse_episodes(links, "meitantei")) == [1, 2]
+
+double = f'href="{voiranime_cx.BASE}/anime/naruto/naruto-214x215-vostfr/"'
+assert list(voiranime_cx.parse_episodes(double * 1 + f'href="{voiranime_cx.BASE}/anime/naruto/naruto-216-vostfr/"', "naruto")) == [214, 216]
+
+# menus accept words as well as numbers
+rows = ["Saison 1 [VOSTFR]", "Saison 1 [VF]", "Saison 2 [VOSTFR]", "Saison 2 [VF]"]
+assert anime_dl.matching(rows, "vf") == [1, 3] and anime_dl.matching(rows, "2 vf") == [3]
+assert anime_dl.matching(rows, "xyz") == [] and anime_dl.matching(rows, "") == []
+
+# season, then language; single answers are not asked
+asked, real_pick = [], anime_dl.pick
+anime_dl.pick = lambda question, labels, headers=None, **kw: asked.append(labels) or len(labels) - 1
+found = [("1", "VOSTFR", "a", ""), ("1", "VF", "b", ""), ("2", "VF", "c", "")]
+assert anime_dl.choose_version(found) == found[2] and asked == [["Saison 1", "Saison 2"]]
+asked.clear()
+assert anime_dl.choose_version(found[:1]) == found[0] and not asked
+anime_dl.pick = real_pick
+assert anime_dl.season_of("Youjo Senki 2 (VF)") == "2" and anime_dl.season_of("Youjo Senki II", "Saison 1 [VF]") == "2"
+assert anime_dl.season_of("X", "Kai [VF]") == "Kai" and anime_dl.season_of("X - Film", "VF") == "film"
+assert anime_dl.lang_of(None, "X", "Saison 1 [VOSTFR]") == "VOSTFR" and anime_dl.lang_of(None, "X") == "?"
+assert anime_dl.seasons_text([(str(n),) for n in range(1, 7)]) == "1 à 6"
+
+# 'b' goes back one question; earlier answers are played again without asking
+anime_dl.HISTORY.clear()  # earlier tests answered questions
+typed, shown = iter(["1", "b", "2", "3"]), []
+real_ask = anime_dl.Prompt.ask
+anime_dl.Prompt.ask = lambda p, **kw: shown.append(p) or next(typed)
+got = None
+while got is None:
+    try:
+        got = [anime_dl.ask("A"), anime_dl.ask("B")]
+    except anime_dl.Back:
+        anime_dl.go_back()
+assert shown == ["A", "B", "A", "B"] and got == ["2", "3"]  # back from B asks A again
+anime_dl.Prompt.ask = real_ask
+anime_dl.HISTORY.clear()
+
+# every title of an anime counts, films stay apart
+table = anime_dl.alias_table([{"id": 7, "title": "Youjo Senki", "titles": {"en": "Saga of Tanya the Evil"}},
+                              {"id": 8, "title": "Sousou no Frieren", "titles": {"en": "Frieren: Beyond Journey's End"}}])
+rows = [(1, "Youjo Senki", "a"), (2, "Saga of Tanya the Evil", "b"), (3, "Youjo Senki (2019) - Film", "c"),
+        (4, "Frieren", "d"), (5, "Sousou no Frieren", "e")]
+table.update(anime_dl.alias_table([{"id": 9, "title": "Saga of Tanya the Evil Movie"}]))
+rows.insert(3, (6, "Saga of Tanya the Evil Movie", "f"))
+got = anime_dl.same_anime(rows, {}, table)
+assert [[u for _, _, u in g] for g in got] == [["a", "b"], ["c", "f"], ["d", "e"]]
+
+# Anime-Sama lists other titles beside each search result
+from sites import anime_sama
+
+page = ('<a href="/catalogue/youjo-senki/" class="asn-search-result"><h3 class="x">Youjo Senki</h3>'
+        '<p class="asn-search-result-subtitle">Saga of Tanya the Evil, Yojo Senki</p></a>')
+assert anime_sama.parse_search(page)[0][0] == "Youjo Senki"
+table = anime_dl.add_aliases({}, anime_sama.ALIASES)
+rows = [(1, "Youjo Senki", "a"), (2, "Saga of Tanya the Evil", "b")]
+assert len(anime_dl.same_anime(rows, {}, table)) == 1
+anime_sama.ALIASES.clear()
+
+# FRAnime new releases: airing only, last update first
+from sites import franime
+
+real, franime._catalogue = franime._catalogue, lambda: [
+    {"id": 1, "title": "Old", "status": "EN COURS", "updatedDate": 1},
+    {"id": 2, "title": "Done", "status": "TERMINÉ", "updatedDate": 9},
+    {"id": 3, "title": "New", "status": "EN COURS", "updatedDate": 2, "updatedDateVF": 5}]
+assert [t for t, _ in franime.latest()] == ["New", "Old"]
+franime._catalogue = real
+
+n = anime_dl.series_name
+assert n("Sasaki to Pii-chan - S1 E12 VOSTFR") == n("Sasaki to Pii-chan - E12") == "Sasaki to Pii-chan"
+
+# new releases of French-Anime and AnimesUltra
+from sites import animesultra, french_anime
+
+fa = ('<a class="mov-t nowrap" href="https://x/1-a.html">Show</a> <div><span class="block-sai">Saison 02 VOSTFR</span></div>')
+assert french_anime.parse_latest(fa) == [("Show Saison 02 VOSTFR", "https://x/1-a.html")]
+au = "".join(f'<a class="au-lang-link" aria-label="{n}" href="/anime/{s}"><time dateTime="{d}">' for n, s, d in
+             (("Old", "old", "2026-01-01"), ("New", "new", "2026-02-01"), ("Old", "old", "2026-01-01")))
+assert [t for t, _ in animesultra.parse_latest(au)] == ["New", "Old"]
+
+assert anime_dl.series_name("The Ramparts of Ice  FRENCH") == "The Ramparts of Ice"
+assert anime_dl.series_name("The French Connection") == "The French Connection"
+
+assert anime_dl.base_title("Frieren Saison1 VOSTFR") == "Frieren"
+dub = [{"episodeNumber": n, "servers": [{"serverType": t, "serverUrl": "u"} for t in kinds]}
+       for n, kinds in ((1, ("VF", "VOSTFR")), (2, ("VOSTFR",)))]
+assert animesultra.numbers_in(dub, "vf") == [1] and animesultra.numbers_in(dub, "vostfr") == [1, 2]
+
+# FRAnime: one API request per player and episode, however often it is asked
+class Reply:
+    status_code, text = 200, "https://franime.fr/watch2?x=1"
+
+
+real_catalogue, real_call, calls = franime._catalogue, franime._call, []
+franime._catalogue = lambda: [{"id": 1, "title": "Show", "saisons": [
+    {"title": "Saison 1", "episodes": [{"lang": {"vo": {"lecteurs": ["a", "b"]}, "vf": {"lecteurs": []}}}]}]}]
+franime._call = lambda url: calls.append(url) or Reply()
+season = franime.load("https://franime.fr/anime/show?anime_id=1&pos=0&lang=vo")
+season.sources(1), season.sources(1)
+assert len(calls) == 2
+franime._catalogue, franime._call = real_catalogue, real_call
 
 print("All checks passed.")

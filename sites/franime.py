@@ -45,6 +45,14 @@ def search(query):
             if q and any(q in slugify(n) for n in _names(a) if isinstance(n, str))]
 
 
+def latest():
+    """Airing anime, last updated first, straight from the catalogue."""
+    airing = [a for a in _catalogue() if a.get("status") == "EN COURS" and not a.get("nsfw")
+              and (a.get("title") or a.get("titleO"))]
+    airing.sort(key=lambda a: max(a.get("updatedDate") or 0, a.get("updatedDateVF") or 0), reverse=True)
+    return [(a.get("title") or a.get("titleO"), _url(a)) for a in airing]
+
+
 def _anime(url):
     u = urlparse(url)
     anime_id = parse_qs(u.query).get("anime_id", [None])[0]
@@ -53,7 +61,7 @@ def _anime(url):
         if (str(a["id"]) == anime_id if anime_id
                 else slug in (slugify(n) for n in _names(a) if isinstance(n, str))):
             return a
-    raise SiteError(f"FRAnime does not know this anime: {url}")
+    raise SiteError(f"FRAnime ne connaît pas cet anime : {url}")
 
 
 def season_position(anime, number):
@@ -84,7 +92,7 @@ def choices(url):
                     extra["ep"] = q["ep"][0]
                 out.append((f"{season['title']} [{label}]", _url(anime, **extra)))
     if not out:
-        raise SiteError("FRAnime has no episode for this anime/season.")
+        raise SiteError("FRAnime n'a aucun épisode pour cet anime ou cette saison.")
     return out
 
 
@@ -106,17 +114,17 @@ def _call(url):
     """Paced: the API answers 429, then fake links, when hammered."""
     with _lock:
         for _ in range(5):
-            time.sleep(max(0, _last[0] + 0.7 - time.time()))
+            time.sleep(max(0, _last[0] + 2 - time.time()))
             _last[0] = time.time()
             try:
                 r = requests.get(url, headers=HEADERS, timeout=30)
             except requests.RequestException as e:
-                raise SiteError(f"FRAnime network error: {type(e).__name__}")
+                raise SiteError(f"Erreur réseau FRAnime : {type(e).__name__}")
             if r.status_code != 429:
                 return r
             wait = r.headers.get("Retry-After", "")
             time.sleep(min(int(wait) if wait.isdigit() else 10, 30) + 1)
-    raise SiteError("FRAnime rate limit. Wait a few minutes and retry.")
+    raise SiteError("FRAnime limite les requêtes. Attendez quelques minutes.")
 
 
 def load(url):
@@ -126,10 +134,11 @@ def load(url):
     pos = q.get("pos", [""])[0]
     pos = int(pos) if pos.isdigit() else season_position(anime, q.get("s", ["1"])[0])
     if lang not in LANGS or pos is None or not 0 <= pos < len(anime["saisons"]):
-        raise SiteError(f"Bad season or language in URL: {url}")
+        raise SiteError(f"Saison ou langue incorrecte dans le lien : {url}")
     episodes = anime["saisons"][pos]["episodes"]
     numbers = [n for n, e in enumerate(episodes, 1) if e["lang"][lang]["lecteurs"]]
 
+    @lru_cache(maxsize=None)  # the player menu and the download ask for the same episode
     def sources(number):
         out = []
         for i in range(len(episodes[number - 1]["lang"][lang]["lecteurs"])):
@@ -137,7 +146,7 @@ def load(url):
             if r.status_code != 200:
                 continue
             if not r.text.strip().startswith("https://franime.fr/watch2"):
-                raise SiteError("FRAnime is serving decoy links (too many requests). Wait 15 minutes.")
+                raise SiteError("FRAnime renvoie de faux liens (trop de requêtes). Attendez 15 minutes.")
             link = decode_watch(r.text.strip())
             if link:
                 out.append(link)

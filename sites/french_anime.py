@@ -31,6 +31,16 @@ def search(query):
     return out
 
 
+def parse_latest(html):
+    found = re.findall(r'<a class="mov-t[^"]*" href="([^"]+)">([^<]*)</a>(?:(?!class="mov-t).)*?class="block-sai">([^<]*)<',
+                       html, re.S)
+    return [(f"{unescape(title).strip()} {' '.join(unescape(season).split())}", url) for url, title, season in found]
+
+
+def latest():
+    return parse_latest(get(f"{BASE}/lastnews/").text)
+
+
 def parse_episodes(html):
     """{number: [player_url]} from the 'N!url,url' lines."""
     block = re.search(r'class="eps"[^>]*>(.*?)</div>', html, re.S)
@@ -50,7 +60,7 @@ def load(url):
     html = get(url).text
     episodes = parse_episodes(html)
     if not episodes:
-        raise SiteError(f"No episode on this page: {url}")
+        raise SiteError(f"Aucun épisode sur cette page : {url}")
     name = re.search(r"<h1[^>]*>(.*?)</h1>", html, re.S)
     version = re.search(r'Version:</div>\s*<div class="mov-desc"><span>([^<]*)', html)
     lang = {"FRENCH": "VF"}.get(version[1].strip(), version[1].strip()) if version else ""
