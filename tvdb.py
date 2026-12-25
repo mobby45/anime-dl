@@ -69,9 +69,9 @@ def match_numbers(listed, wanted, season, found):
 
 def season_number(title):
     """The season the title names, or None: a silent default would mislabel sequels."""
-    m = re.search(r"(?:saison|season)\s*(\d+)", title, re.I)
+    m = re.search(r"(?:saison|season|\bS(?=\d+\s+E\d))\s*(\d+)", title, re.I)  # "S2 E5": new releases
     if m:
         return int(m[1])
     bare = re.sub(r"\(.*?\)|\b(vostfr|vf|french)\b", "", title, flags=re.I).strip()
-    m = re.search(r"\s([2-9])$", bare)
+    m = re.search(r"(?<!\b[Nn][Oo])(?<!\b[Nn][Oo]\.)(?<!\b(?i:part))(?<!\b(?i:partie))\s([2-9])$", bare)
     return int(m[1]) if m else None

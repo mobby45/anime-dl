@@ -1,4 +1,5 @@
 """Offline checks: python test_anime_dl.py"""
+import argparse
 import base64
 import json
 import pathlib
@@ -267,6 +268,66 @@ while got is None:
     except anime_dl.Back:
         anime_dl.go_back()
 assert shown == ["A", "B", "A", "B"] and got == ["2", "3"]  # back from B asks A again
+anime_dl.Prompt.ask = real_ask
+anime_dl.HISTORY.clear()
+
+# "No. 8" is part of the title; a refused answer is not a step for 'b'
+assert anime_dl.series_name("Kaiju No. 8") == "Kaiju No. 8" and anime_dl.series_name("Kaiju No. 8 2") == "Kaiju No. 8"
+assert tvdb.season_number("Kaiju No. 8 VOSTFR") is None and tvdb.season_number("Kaiju No 8") is None
+typed = iter(["99", "1"])
+anime_dl.Prompt.ask = lambda p, **kw: next(typed)
+assert anime_dl.pick("?", ["a", "b"]) == 0 and anime_dl.HISTORY == ["1"]
+anime_dl.HISTORY.clear()
+
+assert anime_dl.series_name("Kizumonogatari Film 2") != anime_dl.series_name("Kizumonogatari Film 3")
+assert anime_dl.series_name("Re:Zero Saison 2 Partie 2") == "Re:Zero Partie 2" and tvdb.season_number("X Part 2") is None
+assert anime_dl.series_name(anime_dl.base_title("Kaiju No. 8 Saison 2")) == "Kaiju No. 8"
+
+assert tvdb.season_number("X - S2 E5 VF") == 2 and tvdb.season_number("Title S2") is None
+
+
+# a linked episode that is missing has no default; a first episode without video does not stop the rest
+def sources(number):
+    if number == 1:
+        raise anime_dl.SiteError("no video")
+    return ["https://vidmoly.net/a", "https://uqload.cx/b"]
+
+
+class Fake:
+    NAME = "Fake"
+
+
+real = anime_dl.find_url, anime_dl.load_season, anime_dl.download_episode
+anime_dl.find_url = lambda q, s: (Fake, [("1", "VF", "u", "Saison 1")])
+anime_dl.load_season = lambda s, u: anime_dl.Season("T", [1, 2], sources, preselect=[9])
+got, asked = [], []
+anime_dl.download_episode = lambda season, n, *a: got.append(n) or True
+typed = iter(["1-2", "1"])
+anime_dl.Prompt.ask = lambda p, **kw: asked.append(kw) or next(typed)
+with tempfile.TemporaryDirectory() as out:
+    args = argparse.Namespace(query="x", latest=False, episodes=None, source=None, output=out, jobs=1, fast=True,
+                              mp4=True, quality=720)
+    assert anime_dl.session(args, {}, []) == 0 and sorted(got) == [1, 2] and "default" not in asked[0]
+anime_dl.find_url, anime_dl.load_season, anime_dl.download_episode = real
+anime_dl.Prompt.ask = real_ask
+anime_dl.HISTORY.clear()
+
+# a search typed again is run again, so a site that was down gets another chance
+class Flaky:
+    NAME, calls = "Flaky", 0
+
+    @classmethod
+    def search(cls, query):
+        cls.calls += 1
+        if cls.calls == 1:
+            raise OSError("down")
+        return [("Naruto", "u")]
+
+
+assert anime_dl.search_all("naruto", (Flaky,)) == []
+typed = iter(["2", "naruto"])
+anime_dl.Prompt.ask = lambda p, **kw: next(typed)
+assert anime_dl.main_menu({}) == "naruto" and len(anime_dl.search_all("naruto", (Flaky,))) == 1
 anime_dl.Prompt.ask = real_ask
 anime_dl.HISTORY.clear()
 

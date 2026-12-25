@@ -334,6 +334,11 @@ def ask(prompt, **kw):
     return answer
 
 
+def forget():
+    """Drop a refused answer, so 'b' does not stop on it."""
+    del HISTORY[-1:]
+
+
 def confirm(prompt, default):
     return ask(prompt, choices=["o", "n"], default="o" if default else "n") == "o"
 
@@ -397,6 +402,7 @@ def pick(question, labels, headers=None, stage=None, title=None):
     while True:
         answer = ask(" Votre numéro (b = retour)", default="1").strip().lower()
         if answer == "m" and shown < len(labels):
+            forget()
             show_next()
         elif answer.isdigit() and 1 <= int(answer) <= len(labels):
             return int(answer) - 1
@@ -404,6 +410,7 @@ def pick(question, labels, headers=None, stage=None, title=None):
             found = [] if answer.isdigit() else matching(labels, answer)
             if len(found) == 1:
                 return found[0]
+            forget()
             if found:
                 warn(f"'{answer}' correspond aux lignes {', '.join(str(i + 1) for i in found)} : tapez un de ces numéros.")
             else:
@@ -541,9 +548,12 @@ def settings_menu(config):
 def main_menu(config):
     """-> None for the new releases, else what to search or the pasted link."""
     while True:
+        live = not REPLAY
         choice = pick("Que voulez-vous faire ?", ["Voir les nouveautés", "Rechercher un anime (nom ou lien)", "Réglages"],
                       stage="anime")
         if choice == 0:
+            if live:
+                newest.cache_clear()
             return None
         if choice == 2:
             mark = len(HISTORY) - 1
@@ -553,8 +563,11 @@ def main_menu(config):
                 pass
             del HISTORY[mark:]
             continue
+        live = not REPLAY
         query = ask("\n [bold]Nom de l'anime ou lien[/] (b = retour)", default="", show_default=False).strip()
         if query:
+            if live:
+                search_all.cache_clear()
             return query
 
 
@@ -562,7 +575,11 @@ def series_name(title):
     """The title without its season or language mark. Films and years stay: they are other works."""
     title = re.sub(r"\s+-\s+(.{0,20}\s)?E\d+\b.*$", "", title)  # new releases carry the episode
     t = re.sub(r"\(\s*(vf|vostfr)\s*\)|\b(vf|vostfr|french)\b\s*$|\b(vf|vostfr)\b|\b(saison|season)\s*\d+", "", title, flags=re.I)
-    return re.sub(r"\s+(II|III|IV|[2-9]|(?i:ii|iii))\s*$", "", t.strip(" -:")).strip(" -:")
+    t = re.sub(r"\s{2,}", " ", t).strip(" -:")
+    if FILM.search(t):  # "Film 2" and "Film 3" are two films
+        return t
+    keep = r"(?<!\b[Nn][Oo])(?<!\b[Nn][Oo]\.)(?<!\b(?i:part))(?<!\b(?i:partie))"  # "No. 8", "Partie 2"
+    return re.sub(keep + r"\s+(II|III|IV|[2-9]|(?i:ii|iii))\s*$", "", t).strip(" -:")
 
 
 FILM = re.compile(r"\b(the\s+)?(movie|film)\b", re.I)
@@ -761,10 +778,11 @@ def pick_from(results, query=None):
     labels = []
     for found in groups:
         name = series_name(found[0][1])
-        labels.append(f"{name} ({english[name]})" if shown and name in english else name)
+        label = f"{name} ({english[name]})" if shown and name in english else name
+        labels.append((label, ", ".join(dict.fromkeys(site.NAME for site, _, _ in found))))
     heading = f"Résultats pour « {query} »" if query else "Nouveautés"
-    i = pick("Quel anime ?", labels, ["Anime"], stage="anime", title=heading)
-    return choose_site(groups[i], labels[i])
+    i = pick("Quel anime ?", labels, ["Anime", "Sites"], stage="anime", title=heading)
+    return choose_site(groups[i], labels[i][0])
 
 
 @lru_cache(maxsize=None)
@@ -822,7 +840,7 @@ def tvdb_names(season, numbers, key, known=None):
     known: the choice of an earlier run, used without asking.
     """
     def choose(auth):
-        found = tvdb.search(auth, re.sub(r"\s+[2-9]$", "", base_title(season.title)))
+        found = tvdb.search(auth, series_name(base_title(season.title)))
         if not found:
             warn("TVDB ne trouve pas la série : noms du site conservés.")
             return None
@@ -842,6 +860,8 @@ def tvdb_names(season, numbers, key, known=None):
             answer = (answer or "").strip()
             if answer == "0":
                 return False
+            if not answer.isdigit() or int(answer) not in sizes:
+                forget()
         return [label, series_id, series, int(answer)], eps
 
     try:
@@ -909,7 +929,12 @@ def session(args, config, sites):
         found = lang_of(site, season.title)
         lang = lang if found == "?" else found
     show_card(site, season, lang, season_name)
-    default = ",".join(map(str, season.preselect)) or "all"
+    missing = [n for n in season.preselect if n not in season.numbers]
+    if missing:  # no default then: Enter must not start the whole season
+        warn(f"L'épisode {missing[0]} du lien n'existe pas ici.")
+        default = {}
+    else:
+        default = {"default": ",".join(map(str, season.preselect)) or "all"}
     while True:
         if args.latest:
             numbers = [max(season.numbers)]
@@ -919,16 +944,23 @@ def session(args, config, sites):
             console.print(f"\n   Un seul : 3        Une plage : 1-5        Tous : all   "
                           f"[dim](de {season.numbers[0]} à {season.numbers[-1]})[/]\n")
         try:
-            numbers = parse_episodes(args.episodes or ask(" Quels épisodes ? (b = retour)", default=default), season.numbers)
+            numbers = parse_episodes(args.episodes or ask(" Quels épisodes ? (b = retour)", **default), season.numbers)
             break
         except ValueError as e:
             warn(str(e))
             if args.episodes:
                 return 1
+            forget()
 
     preferred = args.source
     if preferred is None and not args.episodes:
-        hosts = list(dict.fromkeys(players.host(u) for u in order_sources(season.sources(numbers[0]), None)))
+        hosts = []
+        for n in numbers[:3]:  # one episode without video must not stop the others; 3 keeps requests low
+            try:
+                hosts = list(dict.fromkeys(players.host(u) for u in order_sources(season.sources(n), None)))
+                break
+            except SiteError:
+                pass  # the download reports it, episode by episode
         if len(hosts) > 1:
             state = {"green": "fonctionne", "yellow": "lent ou inconnu", "red": "bloqué ou en panne"}
             labels = [(host_label(h), Text(state[host_label(h).style], style=host_label(h).style)) for h in hosts]
@@ -939,12 +971,16 @@ def session(args, config, sites):
     if not chosen:
         trail("options")
         console.print()
-    folder = Path(chosen or ask(" Dossier (b = retour)", default=setting(config, "folder"))).expanduser()
-    try:
-        folder.mkdir(parents=True, exist_ok=True)
-    except OSError as e:
-        error(f"Dossier inutilisable : {e}")
-        return 1
+    while True:
+        folder = Path(chosen or ask(" Dossier (b = retour)", default=setting(config, "folder"))).expanduser()
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            break
+        except OSError as e:
+            error(f"Dossier inutilisable : {e}")
+            if chosen:  # given by -o or the settings: nothing to ask again
+                return 1
+            forget()
     if not args.output:  # -o is for this run only
         config["folder"] = str(folder)
         save_config(config)
