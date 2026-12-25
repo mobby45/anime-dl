@@ -12,7 +12,7 @@ from . import UA, Season, SiteError, get
 
 NAME = "FRAnime"
 API = "https://api.franime.fr/api"
-HEADERS = {"User-Agent": UA, "Origin": "https://franime.fr", "Referer": "https://franime.fr/"}
+HEADERS = {"User-Agent": "Mozilla/5.0", "Origin": "https://franime.fr", "Referer": "https://franime.fr/"}
 LANGS = {"vo": "VOSTFR", "vf": "VF"}
 _lock, _last = threading.Lock(), [0.0]
 
