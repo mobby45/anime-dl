@@ -495,9 +495,6 @@ page = ('<option value="buttons_1">Episode 012</option><div id="buttons_1" class
 assert vostfree.parse_episodes(page) == {12: ["https://video.sibnet.ru/shell.php?videoid=11",
                                              "https://www.ok.ru/videoembed/33"]}
 assert vostfree.parse_results('<div class="search-result"><div class="title"><a href="https://x/1.html">A &amp; B</a>') == [("A & B", "https://x/1.html")]
-
-block = ('<div class="new-episode"> <span></span><div class="title"><a href="https://x/2.html">Show FRENCH</a></div>'
-         '</div> <div class="episode">09</div>')
-assert vostfree.parse_latest(block * 2) == [("Show VF - E9", "https://x/2.html")]
+assert not hasattr(vostfree, "latest")  # its new releases are stale: search only
 
 print("All checks passed.")

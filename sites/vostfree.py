@@ -31,17 +31,6 @@ def search(query):
     return parse_results(get(f"{BASE}/index.php", params={"do": "search", "subaction": "search", "story": query}).text)
 
 
-def parse_latest(html):
-    """The "new episodes" blocks of the home page, in page order."""
-    found = re.findall(r'class="new-episode">.*?<div class="title"><a href="([^"]+)">([^<]*)</a>'
-                       r'.*?<div class="episode">\s*(\d+)', html, re.S)
-    return list(dict((url, (f"{clean(title)} - E{int(n)}", url)) for url, title, n in found).values())
-
-
-def latest():
-    return parse_latest(get(f"{BASE}/").text)
-
-
 def parse_episodes(html):
     """{number: [player_url]} from the episode list, its player buttons and their hidden ids."""
     ids = dict(re.findall(r'id="content_(player_\d+)"[^>]*>([^<]+)<', html))
